@@ -2,6 +2,7 @@
 
 from typing import Any
 
+import fakeredis
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -145,17 +146,24 @@ def test_tester_submits_pass_marks_tested(
     assert response.json()["run_id"] == run["id"]
 
 
-def test_manual_fail_requires_reason_and_failed_step(
+def test_manual_fail_requires_reason_and_valid_failed_step(
     an: TestClient, project: Project, gateway: FakeSheetsGateway
 ) -> None:
     case = new_case(an, project)
 
     no_reason = submit(an, project, case["id"], fail_body(project, reason="  "))
-    no_step = submit(an, project, case["id"], fail_body(project, failed_step=None))
     bad_step = submit(an, project, case["id"], fail_body(project, failed_step=3))
 
-    assert [no_reason.status_code, no_step.status_code, bad_step.status_code] == [422] * 3
+    assert [no_reason.status_code, bad_step.status_code] == [422, 422]
     assert rows(gateway, project, "Runs") == []
+
+
+def test_manual_fail_without_failed_step_is_accepted(an: TestClient, project: Project) -> None:
+    case = new_case(an, project)
+
+    response = submit(an, project, case["id"], fail_body(project, failed_step=None))
+
+    assert response.status_code == 201
 
 
 @pytest.mark.parametrize(
@@ -400,3 +408,27 @@ def test_blocked_without_evidence_is_accepted(an: TestClient, project: Project) 
     response = submit(an, project, case["id"], result_body(status="BLOCKED"))
 
     assert response.status_code == 201
+
+
+def test_manual_result_clears_pending(
+    an: TestClient,
+    project: Project,
+    gateway: FakeSheetsGateway,
+    redis: fakeredis.FakeRedis,
+) -> None:
+    from app.core.models.test_case import PendingResult
+    from app.core.repositories.test_cases import TestCaseRepository
+
+    case = new_case(an, project)
+    repo = TestCaseRepository(
+        gateway, project.spreadsheet_id, redis, project.id, cache_ttl_seconds=300
+    )
+    repo.set_pending(case["id"], PendingResult(status="FAIL", actual_result="Lỗi"))
+
+    assert an.get(cases_url(project, f"/{case['id']}")).json()["pending"]["status"] == "FAIL"
+
+    response = submit(an, project, case["id"], result_body())
+
+    assert response.status_code == 201
+    assert response.json()["case"]["pending"] is None
+    assert an.get(cases_url(project, f"/{case['id']}")).json()["pending"] is None

@@ -775,6 +775,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project_id}/test-cases/batch-results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit Batch Results */
+        post: operations["submit_batch_results_api_projects__project_id__test_cases_batch_results_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project_id}/test-cases/{case_id}/manual-results": {
         parameters: {
             query?: never;
@@ -1222,6 +1239,75 @@ export interface components {
             /** Skipped */
             skipped: components["schemas"]["SkippedItem"][];
         };
+        /** BatchError */
+        BatchError: {
+            /** Case Id */
+            case_id: string;
+            /** Message */
+            message: string;
+        };
+        /** BatchItem */
+        BatchItem: {
+            /** Case Id */
+            case_id: string;
+            /** Version */
+            version: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "PASS" | "FAIL" | "BLOCKED";
+            /**
+             * Actual Result
+             * @default
+             */
+            actual_result: string;
+            /** Failed Step */
+            failed_step?: number | null;
+            evidence?: components["schemas"]["AgentEvidence"];
+            /**
+             * Assignee
+             * @default
+             */
+            assignee: string;
+        };
+        /**
+         * BatchRejected
+         * @description 422: không case nào ghi được.
+         */
+        BatchRejected: {
+            /** Detail */
+            detail: string;
+            /** Errors */
+            errors: components["schemas"]["BatchError"][];
+        };
+        /** BatchRequest */
+        BatchRequest: {
+            /** Environment */
+            environment: string;
+            /**
+             * Build Version
+             * @default
+             */
+            build_version: string;
+            /** Items */
+            items: components["schemas"]["BatchItem"][];
+        };
+        /** BatchResponse */
+        BatchResponse: {
+            /** Run Id */
+            run_id: string;
+            /** Saved */
+            saved: components["schemas"]["BatchSaved"][];
+            /** Errors */
+            errors: components["schemas"]["BatchError"][];
+        };
+        /** BatchSaved */
+        BatchSaved: {
+            /** Case Id */
+            case_id: string;
+            case: components["schemas"]["TestCase"];
+        };
         /** Board */
         Board: {
             /** Top */
@@ -1474,6 +1560,16 @@ export interface components {
         ImportCreated: {
             /** Created */
             created: string[];
+            /**
+             * Updated
+             * @default []
+             */
+            updated: string[];
+            /**
+             * Skipped
+             * @default 0
+             */
+            skipped: number;
         };
         /** ImportIssue */
         ImportIssue: {
@@ -1493,6 +1589,27 @@ export interface components {
             detail: string;
             /** Errors */
             errors: components["schemas"]["ImportIssue"][];
+        };
+        /**
+         * ImportSummary
+         * @description Đếm theo cách xử lý từng case trong file (do `check_import` tính).
+         */
+        ImportSummary: {
+            /**
+             * Created
+             * @default 0
+             */
+            created: number;
+            /**
+             * Updated Pending
+             * @default 0
+             */
+            updated_pending: number;
+            /**
+             * Skipped
+             * @default 0
+             */
+            skipped: number;
         };
         /**
          * LastResult
@@ -1787,6 +1904,14 @@ export interface components {
              * @default []
              */
             new_screens: string[];
+            /**
+             * @default {
+             *       "created": 0,
+             *       "updated_pending": 0,
+             *       "skipped": 0
+             *     }
+             */
+            summary: components["schemas"]["ImportSummary"];
         };
         /** ParsedCase */
         ParsedCase: {
@@ -1803,6 +1928,27 @@ export interface components {
             /** Step Count */
             step_count: number;
             content: components["schemas"]["TestCaseContent"];
+            pending?: components["schemas"]["PendingResult"] | null;
+            /** Existing Id */
+            existing_id?: string | null;
+        };
+        /**
+         * PendingResult
+         * @description Kết quả test đã có sẵn (nhập từ Excel) nhưng chưa chạy chính thức.
+         */
+        PendingResult: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "PASS" | "FAIL" | "BLOCKED";
+            /**
+             * Actual Result
+             * @default
+             */
+            actual_result: string;
+            /** Failed Step */
+            failed_step?: number | null;
         };
         /**
          * Period
@@ -2311,6 +2457,7 @@ export interface components {
             updated_at: string;
             /** Version */
             version: number;
+            pending?: components["schemas"]["PendingResult"] | null;
         };
         /**
          * TestCaseContent
@@ -2436,6 +2583,7 @@ export interface components {
             updated_at: string;
             /** Version */
             version: number;
+            pending?: components["schemas"]["PendingResult"] | null;
             /** Can Edit */
             can_edit: boolean;
             /** Can Run */
@@ -4469,6 +4617,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    submit_batch_results_api_projects__project_id__test_cases_batch_results_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchRejected"];
                 };
             };
         };

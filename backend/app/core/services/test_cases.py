@@ -7,7 +7,7 @@ Việc tính lại lấy khoá `assignments`, nên luôn chạy SAU KHI đã nh�
 
 import logging
 from collections.abc import Callable, Iterator
-from contextlib import ExitStack, contextmanager
+from contextlib import AbstractContextManager, ExitStack, contextmanager
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
@@ -393,6 +393,54 @@ class TestCaseService:
         except Exception:
             logger.warning("Không ghi được lịch sử kết quả chờ", exc_info=True)
         return saved
+
+    def lock(self) -> AbstractContextManager[None]:
+        """Khoá cả tab TestCases (chạy hàng loạt giữ khoá lúc kiểm version và ghi kết quả)."""
+        return self._test_cases.lock()
+
+    def clear_pending(self, case: TestCase) -> TestCase:
+        """Xoá kết quả chờ sau khi case đã chạy. Lỗi chỉ ghi log (kết quả đã nằm trong Sheet)."""
+        if case.pending is None:
+            return case
+        try:
+            return self._test_cases.set_pending(case.id, None)
+        except Exception:
+            logger.warning("Không xoá được kết quả chờ của case %s", case.id, exc_info=True)
+            return case
+
+    def finish_batch(self, user: User, items: list[tuple[str, int, bool]]) -> list[TestCase]:
+        """Sau khi ghi kết quả hàng loạt: xoá kết quả chờ, case Nháp -> Đã kiểm thử.
+
+        Một lượt ghi Sheet cho cả lô, một lượt ghi AuditLog; mỗi màn hình tính lại trạng thái
+        việc một lần. Lỗi sau khi ghi kết quả chỉ ghi log. `items` như `finish_many`.
+        """
+        before = {case.id: case.status for case in self._test_cases.list_all()}
+        try:
+            finished = self._test_cases.finish_many(items, actor=normalize_email(user.email))
+        except Exception:
+            logger.warning("Không cập nhật được case sau khi chạy hàng loạt", exc_info=True)
+            return [self.get_case(case_id) for case_id, _, _ in items]
+        changed = [c for c in finished if before.get(c.id) != c.status]
+        try:
+            self._audit_log.record_many(
+                [
+                    AuditRecord(
+                        actor=user.email,
+                        action="MANUAL_TEST",
+                        entity=AUDIT_ENTITY,
+                        entity_id=case.id,
+                        diff={"status": [before[case.id].value, case.status.value]},
+                    )
+                    for case in changed
+                ]
+            )
+        except Exception:
+            logger.warning("Không ghi được lịch sử chạy hàng loạt", exc_info=True)
+        for case in changed:
+            self._sync_issue(case)
+        for screen_id in dict.fromkeys(case.screen_id for case in changed):
+            self._refresh_status(screen_id)
+        return finished
 
     def transition(
         self, user: User, case_id: str, action: CaseAction, *, version: int, comment: str = ""

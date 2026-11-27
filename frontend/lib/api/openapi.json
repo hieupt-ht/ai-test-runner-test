@@ -2735,6 +2735,58 @@
         }
       }
     },
+    "/api/projects/{project_id}/test-cases/batch-results": {
+      "post": {
+        "tags": [
+          "batch-results"
+        ],
+        "summary": "Submit Batch Results",
+        "operationId": "submit_batch_results_api_projects__project_id__test_cases_batch_results_post",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchRejected"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      }
+    },
     "/api/projects/{project_id}/test-cases/{case_id}/manual-results": {
       "post": {
         "tags": [
@@ -3876,6 +3928,182 @@
         ],
         "title": "BatchApproveResponse"
       },
+      "BatchError": {
+        "properties": {
+          "case_id": {
+            "type": "string",
+            "title": "Case Id"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "case_id",
+          "message"
+        ],
+        "title": "BatchError"
+      },
+      "BatchItem": {
+        "properties": {
+          "case_id": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Case Id"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Version"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PASS",
+              "FAIL",
+              "BLOCKED"
+            ],
+            "title": "Status"
+          },
+          "actual_result": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Actual Result",
+            "default": ""
+          },
+          "failed_step": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failed Step"
+          },
+          "evidence": {
+            "$ref": "#/components/schemas/AgentEvidence"
+          },
+          "assignee": {
+            "type": "string",
+            "maxLength": 39,
+            "pattern": "^([A-Za-z0-9]+(-[A-Za-z0-9]+)*)?$",
+            "title": "Assignee",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "case_id",
+          "version",
+          "status"
+        ],
+        "title": "BatchItem"
+      },
+      "BatchRejected": {
+        "properties": {
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/BatchError"
+            },
+            "type": "array",
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detail",
+          "errors"
+        ],
+        "title": "BatchRejected",
+        "description": "422: không case nào ghi được."
+      },
+      "BatchRequest": {
+        "properties": {
+          "environment": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Environment"
+          },
+          "build_version": {
+            "type": "string",
+            "maxLength": 50,
+            "title": "Build Version",
+            "default": ""
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BatchItem"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "environment",
+          "items"
+        ],
+        "title": "BatchRequest"
+      },
+      "BatchResponse": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "saved": {
+            "items": {
+              "$ref": "#/components/schemas/BatchSaved"
+            },
+            "type": "array",
+            "title": "Saved"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/BatchError"
+            },
+            "type": "array",
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id",
+          "saved",
+          "errors"
+        ],
+        "title": "BatchResponse"
+      },
+      "BatchSaved": {
+        "properties": {
+          "case_id": {
+            "type": "string",
+            "title": "Case Id"
+          },
+          "case": {
+            "$ref": "#/components/schemas/TestCase"
+          }
+        },
+        "type": "object",
+        "required": [
+          "case_id",
+          "case"
+        ],
+        "title": "BatchSaved"
+      },
       "Board": {
         "properties": {
           "top": {
@@ -4433,6 +4661,19 @@
             },
             "type": "array",
             "title": "Created"
+          },
+          "updated": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Updated",
+            "default": []
+          },
+          "skipped": {
+            "type": "integer",
+            "title": "Skipped",
+            "default": 0
           }
         },
         "type": "object",
@@ -4498,6 +4739,28 @@
         ],
         "title": "ImportRejected",
         "description": "Phản hồi 422: file còn lỗi, không case nào được nhập."
+      },
+      "ImportSummary": {
+        "properties": {
+          "created": {
+            "type": "integer",
+            "title": "Created",
+            "default": 0
+          },
+          "updated_pending": {
+            "type": "integer",
+            "title": "Updated Pending",
+            "default": 0
+          },
+          "skipped": {
+            "type": "integer",
+            "title": "Skipped",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "title": "ImportSummary",
+        "description": "Đếm theo cách xử lý từng case trong file (do `check_import` tính)."
       },
       "LastResult": {
         "properties": {
@@ -5143,6 +5406,14 @@
             "type": "array",
             "title": "New Screens",
             "default": []
+          },
+          "summary": {
+            "$ref": "#/components/schemas/ImportSummary",
+            "default": {
+              "created": 0,
+              "updated_pending": 0,
+              "skipped": 0
+            }
           }
         },
         "type": "object",
@@ -5176,6 +5447,27 @@
           },
           "content": {
             "$ref": "#/components/schemas/TestCaseContent"
+          },
+          "pending": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PendingResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "existing_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Existing Id"
           }
         },
         "type": "object",
@@ -5189,6 +5481,43 @@
           "content"
         ],
         "title": "ParsedCase"
+      },
+      "PendingResult": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "PASS",
+              "FAIL",
+              "BLOCKED"
+            ],
+            "title": "Status"
+          },
+          "actual_result": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Actual Result",
+            "default": ""
+          },
+          "failed_step": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failed Step"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "PendingResult",
+        "description": "Kết quả test đã có sẵn (nhập từ Excel) nhưng chưa chạy chính thức."
       },
       "Period": {
         "type": "string",
@@ -6235,6 +6564,16 @@
           "version": {
             "type": "integer",
             "title": "Version"
+          },
+          "pending": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PendingResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -6468,6 +6807,16 @@
           "version": {
             "type": "integer",
             "title": "Version"
+          },
+          "pending": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PendingResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "can_edit": {
             "type": "boolean",

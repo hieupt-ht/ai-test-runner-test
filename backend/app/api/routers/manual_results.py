@@ -84,8 +84,8 @@ def _check_steps(body: ManualResultRequest, case: TestCase) -> None:
     if body.status == "FAIL":
         if not body.reason.strip():
             raise _unprocessable("Kết quả Không đạt cần mô tả lỗi")
-        if body.failed_step is None or body.failed_step > step_count:
-            raise _unprocessable(f"Cần chọn bước lỗi (từ 1 đến {step_count})")
+        if body.failed_step is not None and body.failed_step > step_count:
+            raise _unprocessable(f"Bước lỗi phải từ 1 đến {step_count}")
 
 
 def _all_media(body: ManualResultRequest) -> list[Media]:
@@ -96,7 +96,11 @@ def _all_media(body: ManualResultRequest) -> list[Media]:
 
 
 def _check_media(services: Services, project: Project, body: ManualResultRequest) -> None:
-    items = _all_media(body)
+    check_media(services, project, _all_media(body))
+
+
+def check_media(services: Services, project: Project, items: list[Media]) -> None:
+    """Ảnh/video phải của app và nằm đúng thư mục bằng chứng của dự án (không thì 422)."""
     try:
         ensure_own_media(items, services.cloud_name, services.drive is not None)
     except ForeignMediaError as error:
@@ -191,6 +195,7 @@ def submit_manual_result(
     scope.runs.save(run)
 
     saved_case = _mark_tested(service, user, case, result_status, body.version)
+    saved_case = service.clear_pending(saved_case)
     notify_results_recorded(
         services,
         project,
