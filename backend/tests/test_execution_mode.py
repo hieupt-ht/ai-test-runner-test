@@ -1,6 +1,5 @@
 """Cách chạy của test case: Manual (mặc định) hoặc Automation (agent chạy)."""
 
-
 import fakeredis
 import pytest
 
@@ -62,5 +61,3 @@ def test_blank_cell_reads_as_automation(
 
 def test_execution_mode_has_vietnamese_label() -> None:
     assert CHANGED_FIELD_LABELS["execution_mode"] == "Cách chạy"
-
-

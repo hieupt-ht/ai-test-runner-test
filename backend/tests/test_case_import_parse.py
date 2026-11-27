@@ -106,9 +106,10 @@ def test_wrong_header_stops() -> None:
 
 
 def test_header_ignores_case_spaces_and_extra_columns() -> None:
-    header: list[Any] = [*HEADERS, "Ghi chú thêm"]
+    # Cột thứ 17-19 giờ là cột kết quả (phải đúng tên); cột từ thứ 20 trở đi vẫn bị bỏ qua
+    header: list[Any] = [*HEADERS, "Kết quả sau test", "Trạng thái", "Bước lỗi", "Ghi chú thêm"]
     header[0] = " mã NHÓM "
-    rows = [[*_row(), "bỏ qua"]]
+    rows = [[*_row(), "", "", "", "bỏ qua"]]
     result = parse_workbook(make_xlsx(rows, header=header), SCREENS)
     assert result.errors == []
     assert len(result.cases) == 1

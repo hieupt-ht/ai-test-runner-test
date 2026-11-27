@@ -225,9 +225,7 @@ class FakeGitHub:
                     return
         raise GitHubError("Không tìm thấy comment")
 
-    def add_assignees(
-        self, repo_full_name: str, issue_number: int, assignees: list[str]
-    ) -> None:
+    def add_assignees(self, repo_full_name: str, issue_number: int, assignees: list[str]) -> None:
         self._check()
         self.calls.append("assign")
         if self.fail_assign_with is not None:

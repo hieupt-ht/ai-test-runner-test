@@ -142,9 +142,7 @@ def test_archived_project_hidden_for_non_admin(
     members: ProjectMemberRepository,
     gateway: FakeSheetsGateway,
 ) -> None:
-    project = make_project(
-        projects, members, gateway, member_emails=("lead@x.com",), archived=True
-    )
+    project = make_project(projects, members, gateway, member_emails=("lead@x.com",), archived=True)
     lead = client_for(app, users, "lead@x.com", Role.QA_LEAD)
     admin = client_for(app, users, "admin@x.com", Role.ADMIN)
 

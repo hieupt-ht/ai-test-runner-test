@@ -90,9 +90,7 @@ def test_tester_cannot_request_rerun(
 ) -> None:
     failed_id, _ = seed_results(app, project)
 
-    response = client_for(app, users, "an@x.com", Role.TESTER).post(
-        rerun_url(project, failed_id)
-    )
+    response = client_for(app, users, "an@x.com", Role.TESTER).post(rerun_url(project, failed_id))
 
     assert response.status_code == 403
 

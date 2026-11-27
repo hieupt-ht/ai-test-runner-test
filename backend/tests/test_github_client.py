@@ -17,9 +17,11 @@ PRIVATE_PEM = _KEY.private_bytes(
     serialization.PrivateFormat.PKCS8,
     serialization.NoEncryption(),
 ).decode()
-PUBLIC_PEM = _KEY.public_key().public_bytes(
-    serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
-).decode()
+PUBLIC_PEM = (
+    _KEY.public_key()
+    .public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)
+    .decode()
+)
 
 NOW = 1_800_000_000.0
 
@@ -145,7 +147,9 @@ def test_http_error_becomes_github_error() -> None:
     def unauthorized(request: httpx.Request) -> httpx.Response:
         return httpx.Response(401, content=json.dumps({"message": "Bad credentials"}))
 
-    http = httpx.Client(transport=httpx.MockTransport(unauthorized), base_url="https://api.github.com")
+    http = httpx.Client(
+        transport=httpx.MockTransport(unauthorized), base_url="https://api.github.com"
+    )
     client = GitHubAppClient(APP_ID, PRIVATE_PEM, http=http, now=lambda: NOW)
 
     with pytest.raises(GitHubError, match="401"):
@@ -159,9 +163,7 @@ def test_result_sync_github_endpoints_upsert_comments_state_and_labels() -> None
     comments = client.list_issue_comments("org/web", 12)
     client.update_issue_comment("org/web", comments[0].id, "updated")
     client.ensure_label("org/web", "test: pass", color="2da44e")
-    client.update_issue_state_and_labels(
-        "org/web", 12, state="closed", labels=["test: pass"]
-    )
+    client.update_issue_state_and_labels("org/web", 12, state="closed", labels=["test: pass"])
 
     assert server.comments[0]["body"] == "updated"
     assert (

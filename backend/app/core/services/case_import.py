@@ -7,6 +7,7 @@ Google Sheets. `parse_workbook` không xét quyền và trùng tiêu đề, vi�
 import re
 import unicodedata
 import zipfile
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime
 from io import BytesIO
@@ -21,6 +22,7 @@ from pydantic import BaseModel, ValidationError
 from app.core.models.module import name_key
 from app.core.models.screen import Screen
 from app.core.models.test_case import (
+    PendingResult,
     Platform,
     Priority,
     Severity,
@@ -75,8 +77,27 @@ COLUMNS: tuple[ImportColumn, ...] = (
     ImportColumn("Regression", "regression", "case", False, ("Có", "Không")),
 )
 
+# 3 cột kết quả TUỲ CHỌN nối sau 16 cột trên (file có 16, 17, 18 hoặc 19 cột đều hợp lệ)
+RESULT_COLUMNS: tuple[ImportColumn, ...] = (
+    ImportColumn("Kết quả sau test", None, "case", False),
+    ImportColumn("Trạng thái", None, "case", False, ("Pass", "Fail", "Blocked")),
+    ImportColumn("Bước lỗi", None, "case", False),
+)
+_ALL_COLUMNS = (*COLUMNS, *RESULT_COLUMNS)
+
 _HEADER_OF_FIELD = {c.field: c.header for c in COLUMNS if c.field}
-_COL = {c.header: i for i, c in enumerate(COLUMNS)}
+_COL = {c.header: i for i, c in enumerate(_ALL_COLUMNS)}
+_ACTUAL, _STATUS, _STEP = (c.header for c in RESULT_COLUMNS)
+
+_STATUS_WORDS = {
+    "pass": "PASS",
+    "đạt": "PASS",
+    "fail": "FAIL",
+    "không đạt": "FAIL",
+    "blocked": "BLOCKED",
+    "bị chặn": "BLOCKED",
+}
+MAX_ACTUAL = 2000
 
 
 class ImportIssue(BaseModel):
@@ -93,6 +114,7 @@ class ParsedCase(BaseModel):
     title: str
     step_count: int
     content: TestCaseContent  # execution_mode luôn MANUAL, không media
+    pending: PendingResult | None = None  # kết quả trong file (chưa chạy chính thức)
 
 
 class ParseResult(BaseModel):
@@ -167,8 +189,8 @@ def _scan_sheet(wb: Any) -> list[list[str]]:
     ws.reset_dimensions()  # file xuất từ công cụ khác đôi khi khai báo kích thước sai
     rows: list[list[str]] = []
     for scanned, raw in enumerate(ws.iter_rows(values_only=True), start=1):
-        cells = [_cell_text(v) for v in raw[: len(COLUMNS)]]
-        cells += [""] * (len(COLUMNS) - len(cells))
+        cells = [_cell_text(v) for v in raw[: len(_ALL_COLUMNS)]]
+        cells += [""] * (len(_ALL_COLUMNS) - len(cells))
         # Giữ dòng 1 (tiêu đề), còn lại chỉ giữ dòng có dữ liệu, kèm số dòng thật
         if scanned == 1 or any(cells):
             rows.append([str(scanned), *cells])
@@ -178,8 +200,20 @@ def _scan_sheet(wb: Any) -> list[list[str]]:
 
 
 def _check_header(header: list[str]) -> ImportIssue | None:
-    """Dòng 1 phải đúng 16 cột theo thứ tự (không phân biệt hoa thường, bỏ khoảng trắng)."""
-    for cell, column in zip(header, COLUMNS, strict=True):
+    """Dòng 1 phải đúng 16 cột, rồi 0-3 cột kết quả đúng thứ tự (không phân biệt hoa thường).
+
+    Cột kết quả thiếu thì phải thiếu từ cuối (16, 17, 18 hoặc 19 cột); sau đó không còn chữ nào.
+    """
+    header = header + [""] * (len(_ALL_COLUMNS) - len(header))
+    for cell, column in zip(header, _ALL_COLUMNS, strict=True):
+        if cell == "" and column in RESULT_COLUMNS:
+            if any(header[_COL[column.header] :]):
+                return ImportIssue(
+                    row=1,
+                    column=column.header,
+                    message=f'{_WRONG_TEMPLATE}. Cột này phải là "{column.header}"',
+                )
+            return None
         if cell.casefold() != column.header.casefold():
             return ImportIssue(
                 row=1,
@@ -264,6 +298,7 @@ def _build_case(
     errors: list[ImportIssue],
     create_missing: bool,
     other_screen_ids: frozenset[str],
+    warnings: list[ImportIssue],
 ) -> ParsedCase | None:
     """Dựng một case từ các dòng của nhóm; lỗi ghi vào `errors`, có lỗi thì trả None.
 
@@ -280,7 +315,7 @@ def _build_case(
 
     # Ô mức case ở các dòng sau phải trống hoặc giống hệt dòng đầu
     for number, cells in lines[1:]:
-        for column in COLUMNS:
+        for column in _ALL_COLUMNS:
             if column.level != "case":
                 continue
             value = cells[_COL[column.header]]
@@ -338,6 +373,8 @@ def _build_case(
             if header_name not in bad_columns:
                 errors.append(ImportIssue(row=row, column=header_name, message=_translate(error)))
 
+    pending = _read_pending(first_row, first, len(lines), fail, warnings)
+
     if len(errors) > before or content is None or (screen is None and not new_screen_name):
         return None
     return ParsedCase(
@@ -348,6 +385,49 @@ def _build_case(
         title=content.title,
         step_count=len(content.steps),
         content=content,
+        pending=pending,
+    )
+
+
+def _read_pending(
+    row: int,
+    cells: list[str],
+    step_count: int,
+    fail: Callable[[int, str, str], None],
+    warnings: list[ImportIssue],
+) -> PendingResult | None:
+    """Đọc 3 cột kết quả của dòng đầu nhóm. Lỗi gọi `fail`, cảnh báo ghi vào `warnings`."""
+    actual, status_text, step_text = (cells[_COL[h]] for h in (_ACTUAL, _STATUS, _STEP))
+
+    def warn(column: str, message: str) -> None:
+        warnings.append(ImportIssue(row=row, column=column, message=message))
+
+    if not status_text:
+        if actual or step_text:
+            warn(_STATUS, "Không có Trạng thái nên bỏ qua kết quả")
+        return None
+    status = _STATUS_WORDS.get(unicodedata.normalize("NFC", status_text).casefold())
+    if status is None:
+        fail(row, _STATUS, "Trạng thái phải là Pass, Fail hoặc Blocked")
+        return None
+    if len(actual) > MAX_ACTUAL:
+        fail(row, _ACTUAL, f"Quá {MAX_ACTUAL} ký tự")
+        return None
+    if status != "PASS" and not actual:
+        fail(row, _ACTUAL, "Fail/Blocked cần ghi Kết quả sau test")
+        return None
+    failed_step: int | None = None
+    if step_text and status != "FAIL":
+        warn(_STEP, "Bước lỗi chỉ dùng khi Fail nên bỏ qua")
+    elif step_text:
+        if not step_text.isdigit() or not 1 <= int(step_text) <= step_count:
+            fail(row, _STEP, f"Bước lỗi phải là số từ 1 đến {step_count}")
+            return None
+        failed_step = int(step_text)
+    return PendingResult(
+        status=status,  # type: ignore[arg-type]
+        actual_result=actual,
+        failed_step=failed_step,
     )
 
 
@@ -387,6 +467,7 @@ def parse_workbook(
     rows = [(int(line[0]), line[1:]) for line in all_rows[1:]]
 
     errors: list[ImportIssue] = []
+    warnings: list[ImportIssue] = []
     groups = _group_rows(rows, errors)
     if len(groups) > MAX_CASES:
         return _file_error(f"File có quá {MAX_CASES} test case, hãy chia nhỏ file")
@@ -394,12 +475,13 @@ def parse_workbook(
     other_ids = frozenset(item.upper() for item in other_screen_ids or ())
     cases: list[ParsedCase] = []
     for group, lines in groups.items():
-        case = _build_case(group, lines, screens, errors, create_missing, other_ids)
+        case = _build_case(group, lines, screens, errors, create_missing, other_ids, warnings)
         if case:
             cases.append(case)
     errors.sort(key=lambda e: e.row or 0)
     new_screens = _unify_new_screens(cases)
-    return ParseResult(cases=cases, errors=errors, new_screens=new_screens)
+    warnings.sort(key=lambda e: e.row or 0)
+    return ParseResult(cases=cases, errors=errors, warnings=warnings, new_screens=new_screens)
 
 
 def _unify_new_screens(cases: list[ParsedCase]) -> list[str]:
@@ -491,6 +573,13 @@ _GUIDE_LINES = (
     f" {MAX_CASES} test case mỗi lần. Chỉ nhận file .xlsx.",
     "- Tối đa 50 bước mỗi case.",
     "",
+    "Ba cột cuối (không bắt buộc): 'Kết quả sau test', 'Trạng thái' (Pass/Fail/Blocked) và"
+    " 'Bước lỗi' (số bước, chỉ khi Fail).",
+    "- Có Trạng thái thì kết quả được giữ làm 'kết quả chờ'; nhập file KHÔNG chạy case."
+    " Fail/Blocked bắt buộc ghi 'Kết quả sau test'.",
+    "- Nhập lại file có case đã có (cùng màn hình, cùng tiêu đề): chỉ cập nhật kết quả chờ,"
+    " không sửa nội dung case.",
+    "",
     "Khi nhập xong, case ở trạng thái Nháp và là case test tay. Ảnh/video gắn thêm trong app.",
     "Nếu file còn lỗi, app báo lỗi theo từng dòng và không nhập case nào.",
 )
@@ -502,14 +591,14 @@ def build_template() -> bytes:
     ws = wb.active
     assert ws is not None
     ws.title = SHEET_NAME
-    ws.append([c.header for c in COLUMNS])
+    ws.append([c.header for c in _ALL_COLUMNS])
     for cell in ws[1]:
         cell.font = Font(bold=True)
     ws.freeze_panes = "A2"
 
     # Danh sách chọn sẵn cho các cột có giá trị cố định, áp cho các dòng dữ liệu cho phép
     last_row = MAX_DATA_ROWS + 1
-    for index, column in enumerate(COLUMNS, start=1):
+    for index, column in enumerate(_ALL_COLUMNS, start=1):
         letter = get_column_letter(index)
         ws.column_dimensions[letter].width = max(14, len(column.header) + 4)
         if not column.choices:
@@ -541,7 +630,7 @@ def build_template() -> bytes:
     for number, (action, expected) in enumerate(steps):
         row = case_cells if number == 0 else {"Mã nhóm": "A1"}
         row = {**row, "Bước làm": action, "Mong đợi của bước": expected}
-        ws.append([row.get(c.header, "") for c in COLUMNS])
+        ws.append([row.get(c.header, "") for c in _ALL_COLUMNS])
 
     guide = wb.create_sheet("Hướng dẫn")
     for line in _GUIDE_LINES:

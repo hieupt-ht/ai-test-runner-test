@@ -85,8 +85,7 @@ class FakeDriveApi:
 
     def calls(self, method: str, path: str) -> list[httpx.Request]:
         return [
-            r for r in self.requests
-            if r.method == method and urlparse(str(r.url)).path == path
+            r for r in self.requests if r.method == method and urlparse(str(r.url)).path == path
         ]
 
 

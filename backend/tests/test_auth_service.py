@@ -48,9 +48,7 @@ def test_inactive_user_returns_none(users: UserRepository, throttle: LoginThrott
     assert authenticate(users, "an@x.com", "mat-khau-1", throttle) is None
 
 
-def test_user_without_password_returns_none(
-    users: UserRepository, throttle: LoginThrottle
-) -> None:
+def test_user_without_password_returns_none(users: UserRepository, throttle: LoginThrottle) -> None:
     users.create(make_user("an@x.com"))
 
     assert authenticate(users, "an@x.com", "", throttle) is None
