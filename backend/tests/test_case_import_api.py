@@ -24,7 +24,7 @@ from app.core.time import today_in_vietnam
 from tests.conftest import client_for
 from tests.fakes import make_http_error
 from tests.test_test_cases_api import an, lead, project, url  # noqa: F401  (fixture dùng chung)
-from tests.xlsx_helpers import make_xlsx
+from tests.xlsx_helpers import HEADERS, make_xlsx
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 BUSY_WRITE = "Google Sheets đang bận, chưa nhập case nào, hãy thử lại"
@@ -95,10 +95,24 @@ def test_import_creates_and_returns_ids(lead: TestClient, project: Project) -> N
     response = lead.post(url(project, "/import"), files=_files(make_xlsx([_row()])))
 
     assert response.status_code == 201
-    assert response.json() == {"created": ["TC-000001"]}
+    assert response.json() == {"created": ["TC-000001"], "updated": [], "skipped": 0}
     case = lead.get(url(project, "/TC-000001")).json()
     assert case["can_edit"] is True
     assert case["status"] == "DRAFT"
+
+
+def test_reimport_with_status_reports_updated_ids(lead: TestClient, project: Project) -> None:  # noqa: F811
+    lead.post(url(project, "/import"), files=_files(make_xlsx([_row()])))
+    with_status = [*_row(), "", "Pass", ""]
+    header = [*HEADERS, "Kết quả sau test", "Trạng thái", "Bước lỗi"]
+
+    response = lead.post(
+        url(project, "/import"), files=_files(make_xlsx([with_status], header=header))
+    )
+
+    assert response.status_code == 201
+    assert response.json() == {"created": [], "updated": ["TC-000001"], "skipped": 0}
+    assert lead.get(url(project, "/TC-000001")).json()["pending"]["status"] == "PASS"
 
 
 def test_import_with_errors_is_422_with_list(lead: TestClient, project: Project) -> None:  # noqa: F811

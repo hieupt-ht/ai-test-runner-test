@@ -22,6 +22,7 @@ from pydantic import BaseModel, ValidationError
 from app.core.models.module import name_key
 from app.core.models.screen import Screen
 from app.core.models.test_case import (
+    ExecutionMode,
     PendingResult,
     Platform,
     Priority,
@@ -40,6 +41,7 @@ MAX_CASES = 300
 _WRONG_TEMPLATE = "File không đúng mẫu, hãy tải file mẫu mới"
 _REQUIRED = "Không được để trống"
 _NOT_ASSIGNED = "Bạn chưa được giao màn hình này"
+_CANNOT_RUN = "Bạn không được chạy case này"
 _SCREEN_NOT_FOUND = "Không tìm thấy màn hình này trong dự án"
 _SCREEN_ID = re.compile(r"^sc-\d+$", re.IGNORECASE)
 
@@ -115,6 +117,15 @@ class ParsedCase(BaseModel):
     step_count: int
     content: TestCaseContent  # execution_mode luôn MANUAL, không media
     pending: PendingResult | None = None  # kết quả trong file (chưa chạy chính thức)
+    existing_id: str | None = None  # case đã có (cùng màn hình + tiêu đề): chỉ ghi kết quả chờ
+
+
+class ImportSummary(BaseModel):
+    """Đếm theo cách xử lý từng case trong file (do `check_import` tính)."""
+
+    created: int = 0  # case mới sẽ được tạo
+    updated_pending: int = 0  # case đã có, chỉ cập nhật kết quả chờ
+    skipped: int = 0  # case đã có, dòng không có Trạng thái nên bỏ qua
 
 
 class ParseResult(BaseModel):
@@ -123,6 +134,7 @@ class ParseResult(BaseModel):
     warnings: list[ImportIssue] = []
     # Tên màn hình sẽ được tạo mới (chỉ khi nhập theo module), theo thứ tự trong file
     new_screens: list[str] = []
+    summary: ImportSummary = ImportSummary()
 
 
 def _file_error(message: str) -> ParseResult:
@@ -496,8 +508,16 @@ def _unify_new_screens(cases: list[ParsedCase]) -> list[str]:
     return list(spelling.values())
 
 
-# Case ở hai trạng thái này coi như không còn dùng: trùng tiêu đề với chúng thì không cảnh báo
+# Case ở hai trạng thái này coi như không còn dùng: khi trùng tiêu đề, ưu tiên case đang dùng
 _INACTIVE = {TestCaseStatus.ARCHIVED, TestCaseStatus.DEPRECATED}
+
+# Tên trạng thái ghi trong lỗi "Case đang <trạng thái>, chưa ghi kết quả được"
+_STATE_LABELS = {
+    TestCaseStatus.IN_REVIEW: "Chờ duyệt",
+    TestCaseStatus.APPROVED: "Đã duyệt",
+    TestCaseStatus.ARCHIVED: "Lưu trữ",
+    TestCaseStatus.DEPRECATED: "Ngừng dùng",
+}
 
 
 def _title_key(title: str) -> str:
@@ -505,33 +525,82 @@ def _title_key(title: str) -> str:
     return title.strip().casefold()
 
 
-def check_import(
-    result: ParseResult, *, existing: list[TestCase], allowed_screen_ids: set[str] | None
-) -> ParseResult:
-    """Kiểm tra thêm sau khi đọc file: quyền theo màn hình và trùng tiêu đề (hàm thuần).
+def _find_existing(existing: list[TestCase]) -> dict[tuple[str, str], TestCase]:
+    """Case đã có theo (màn hình, tiêu đề chuẩn hoá); trùng nhau thì ưu tiên case đang dùng."""
+    found: dict[tuple[str, str], TestCase] = {}
+    for case in sorted(existing, key=lambda c: (c.status in _INACTIVE, c.id)):
+        found.setdefault((case.screen_id, _title_key(case.title)), case)
+    return found
 
-    `allowed_screen_ids` là các màn hình người nhập được ghi; None nghĩa là mọi màn hình
-    (QA Lead/Admin). Trùng tiêu đề chỉ là cảnh báo, không chặn việc nhập.
+
+def _result_problem(case: TestCase) -> str | None:
+    """Lý do case đã có chưa nhận kết quả chờ được (None = nhận được)."""
+    if case.execution_mode == ExecutionMode.AUTOMATION:
+        return "Case chạy tự động, chưa ghi kết quả được"
+    if case.status not in (TestCaseStatus.DRAFT, TestCaseStatus.TESTED):
+        return f"Case đang {_STATE_LABELS[case.status]}, chưa ghi kết quả được"
+    return None
+
+
+def check_import(
+    result: ParseResult,
+    *,
+    existing: list[TestCase],
+    allowed_screen_ids: set[str] | None,
+    can_run: Callable[[TestCase], bool] | None = None,
+) -> ParseResult:
+    """Kiểm tra thêm sau khi đọc file: quyền, trùng tiêu đề, case đã có (hàm thuần).
+
+    `allowed_screen_ids` là các màn hình người nhập được tạo case mới; None nghĩa là mọi màn hình
+    (QA Lead/Admin). `can_run` cho biết người nhập có chạy được một case đã có không (None = có).
+    Case đã có (cùng màn hình, cùng tiêu đề): không tạo mới; có Trạng thái thì ghi đè kết quả
+    chờ (nếu case nhận được), không có thì bỏ qua. Hai dòng cùng tiêu đề trong file là lỗi.
     """
     errors = list(result.errors)
-    warnings = list(result.warnings)
-    used_titles = {
-        (case.screen_id, _title_key(case.title))
-        for case in existing
-        if case.status not in _INACTIVE
-    }
+    by_key = _find_existing(existing)
+    seen: dict[tuple[str, str], int] = {}
+    cases: list[ParsedCase] = []
+    summary = ImportSummary()
     for case in result.cases:
-        if allowed_screen_ids is not None and case.screen_id not in allowed_screen_ids:
-            errors.append(ImportIssue(row=case.row, column="Màn hình", message=_NOT_ASSIGNED))
-        elif (case.screen_id, _title_key(case.title)) in used_titles:
-            warnings.append(
+        # Màn hình mới (chưa có mã) so theo tên chuẩn hoá
+        screen_key = case.screen_id or "new:" + name_key(case.screen_name)
+        key = (screen_key, _title_key(case.title))
+        if key in seen:
+            errors.append(
                 ImportIssue(
-                    row=case.row, message=f"Màn hình {case.screen_name} đã có case cùng tiêu đề"
+                    row=case.row,
+                    column="Tiêu đề",
+                    message=f"Trùng tiêu đề với dòng {seen[key]} trong file",
                 )
             )
+            continue
+        seen[key] = case.row
+        match = by_key.get((case.screen_id, key[1])) if case.screen_id else None
+        if match is None:
+            if allowed_screen_ids is not None and case.screen_id not in allowed_screen_ids:
+                errors.append(ImportIssue(row=case.row, column="Màn hình", message=_NOT_ASSIGNED))
+                continue
+            summary.created += 1
+            cases.append(case)
+            continue
+        cases.append(case.model_copy(update={"existing_id": match.id}))
+        if case.pending is None:
+            summary.skipped += 1
+            continue
+        problem = _result_problem(match)
+        if problem is None and can_run is not None and not can_run(match):
+            problem = _CANNOT_RUN
+        if problem is not None:
+            errors.append(ImportIssue(row=case.row, column="Trạng thái", message=problem))
+        else:
+            summary.updated_pending += 1
     errors.sort(key=lambda e: e.row or 0)
     return ParseResult(
-        cases=result.cases, errors=errors, warnings=warnings, new_screens=result.new_screens
+        cases=cases,
+        errors=errors,
+        warnings=result.warnings,
+        new_screens=result.new_screens,
+        summary=summary,
     )
 
 

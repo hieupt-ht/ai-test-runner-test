@@ -149,6 +149,8 @@ class ImportOutcome:
     """Kết quả nhập file: còn lỗi thì `created` rỗng và không có gì được ghi."""
 
     created: list[TestCase] = field(default_factory=list)
+    updated: list[TestCase] = field(default_factory=list)  # case đã có, vừa ghi kết quả chờ
+    skipped: int = 0  # case đã có mà dòng không có Trạng thái nên bỏ qua
     errors: list[ImportIssue] = field(default_factory=list)
 
 
@@ -522,9 +524,13 @@ class TestCaseService:
             result = self._check_file(user, data, assignments, module_id)
             if result.errors:
                 return ImportOutcome(errors=result.errors)
-            cases = result.cases
+            # Case đã có chỉ nhận kết quả chờ; chỉ case mới được tạo
+            new_result = result.model_copy(
+                update={"cases": [c for c in result.cases if c.existing_id is None]}
+            )
+            cases = new_result.cases
             if module_id is not None:
-                cases = self._create_module_screens(user, result, module_id)
+                cases = self._create_module_screens(user, new_result, module_id)
             items = [(case.screen_id, case.content) for case in cases]
             try:
                 created = self._test_cases.create_many(items, actor=normalize_email(user.email))
@@ -532,10 +538,25 @@ class TestCaseService:
                 raise ImportWriteError("Google Sheets đang bận, chưa nhập case nào") from error
             if module_id is not None:
                 assignments = self._assignments.list_all()  # đã có việc giao mới
+            pending_items = [
+                (case.id, parsed.pending)
+                for case, parsed in zip(created, cases, strict=True)
+                if parsed.pending is not None
+            ] + [(c.existing_id, c.pending) for c in result.cases if c.existing_id and c.pending]
+            try:
+                written = self._test_cases.set_pending_many(pending_items)
+            except (SheetAccessDeniedError, MissingColumnsError, HttpError) as error:
+                raise ImportWriteError(
+                    "Đã tạo case nhưng chưa ghi được kết quả, hãy nhập lại file"
+                ) from error
+            by_id = {case.id: case for case in written}
+            created = [by_id.get(case.id, case) for case in created]
+            updated = [by_id[c.existing_id] for c in result.cases if c.existing_id in by_id]
 
         # Case đã nằm trên Sheet: các bước sau lỗi thì chỉ ghi log, không báo lỗi request,
         # để người dùng không bấm nhập lại và sinh case trùng.
         self._audit_import(user, created)
+        self._audit_pending(user, written)
         screen_names = {case.screen_id: case.screen_name for case in cases}
         touched = list(dict.fromkeys(case.screen_id for case in created))
         for screen_id in touched:
@@ -544,7 +565,7 @@ class TestCaseService:
             self._notify_imported(user, created, assignments, screen_names)
         except Exception:
             logger.warning("Không gửi được thông báo nhập %d case", len(created), exc_info=True)
-        return ImportOutcome(created=created)
+        return ImportOutcome(created=created, updated=updated, skipped=result.summary.skipped)
 
     @contextmanager
     def _import_locks(self, module_id: str | None) -> Iterator[None]:
@@ -579,7 +600,10 @@ class TestCaseService:
             allowed = {a.screen_id for a in assignments if a.assignee_email == email}
         # Đọc case sau cùng, sát lúc ghi (đang giữ khoá thì đọc thẳng Sheet)
         return check_import(
-            result, existing=self._test_cases.list_all(), allowed_screen_ids=allowed
+            result,
+            existing=self._test_cases.list_all(),
+            allowed_screen_ids=allowed,
+            can_run=lambda case: self.can_run(user, case),
         )
 
     def _check_module_file(self, user: User, data: bytes, module_id: str) -> ParseResult:
@@ -599,7 +623,12 @@ class TestCaseService:
         screens = [s for s in every_screen if s.module_id == module_id]
         others = {s.id for s in every_screen if s.module_id != module_id}
         result = parse_workbook(data, screens, create_missing=True, other_screen_ids=others)
-        return check_import(result, existing=self._test_cases.list_all(), allowed_screen_ids=None)
+        return check_import(
+            result,
+            existing=self._test_cases.list_all(),
+            allowed_screen_ids=None,
+            can_run=lambda case: self.can_run(user, case),
+        )
 
     def _create_module_screens(
         self, user: User, result: ParseResult, module_id: str
@@ -647,6 +676,27 @@ class TestCaseService:
             logger.warning(
                 "Không ghi được lịch sử cho %d màn hình vừa tạo", len(screens), exc_info=True
             )
+
+    def _audit_pending(self, user: User, written: list[TestCase]) -> None:
+        """Mỗi case vừa nhận kết quả chờ một dòng `PENDING_RESULT`, ghi một lượt."""
+        if not written:
+            return
+        try:
+            self._audit_log.record_many(
+                [
+                    AuditRecord(
+                        actor=user.email,
+                        action="PENDING_RESULT",
+                        entity=AUDIT_ENTITY,
+                        entity_id=case.id,
+                        diff={"pending": case.pending.model_dump(mode="json")},
+                    )
+                    for case in written
+                    if case.pending is not None
+                ]
+            )
+        except Exception:
+            logger.warning("Không ghi được lịch sử kết quả chờ", exc_info=True)
 
     def _audit_import(self, user: User, created: list[TestCase]) -> None:
         """Mỗi case một dòng `IMPORT` (diff như `CREATE`), ghi bằng một lời gọi Google."""
