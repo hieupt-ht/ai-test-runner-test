@@ -371,6 +371,23 @@
     "emptyFiltered": "Không có test case nào khớp bộ lọc.",
     "loadFailed": "Không tải được danh sách test case: {message}",
     "retry": "Thử lại",
+    "readiness": {
+      "ready": "Sẵn sàng chạy ({count})",
+      "missing": "Thiếu kết quả ({count})"
+    },
+    "run": {
+      "selectAll": "Chọn tất cả case chạy được",
+      "selectCase": "Chọn case {id} để chạy",
+      "selected": "Đã chọn {count} case để chạy",
+      "action": "Chạy {count} case",
+      "clear": "Bỏ chọn"
+    },
+    "pendingBadge": "Chờ chạy: {status}",
+    "pendingStatus": {
+      "PASS": "Pass",
+      "FAIL": "Fail",
+      "BLOCKED": "Blocked"
+    },
     "bulk": {
       "selectAll": "Chọn tất cả case Chờ duyệt",
       "selectCase": "Chọn case {id}",
@@ -635,6 +652,31 @@
     "emptyHint": "Khi QA Lead giao việc, các màn hình sẽ hiện ở đây.",
     "deadline": "Deadline {date}",
     "openProject": "Mở dự án"
+  },
+  "batchRun": {
+    "title": "Chạy hàng loạt",
+    "description": "Chọn kết quả cho từng case. Pass bấm là lưu; Fail và Blocked cần ghi Kết quả sau test rồi bấm Lưu.",
+    "environment": "Môi trường",
+    "environmentPlaceholder": "Pixel 7 / Android 14",
+    "buildVersion": "Phiên bản build (không bắt buộc)",
+    "needEnvironment": "Hãy nhập Môi trường trước khi lưu.",
+    "progress": "Đã chạy {done}/{total}",
+    "markAllPass": "Đánh tất cả chưa chọn là Pass",
+    "pass": "Pass",
+    "fail": "Fail",
+    "blocked": "Blocked",
+    "actual": "Kết quả sau test",
+    "failedStep": "Bước lỗi",
+    "failedStepPlaceholder": "Không rõ bước lỗi",
+    "step": "Bước {n}",
+    "evidenceHint": "Nên thêm ảnh hoặc video để dev dễ tìm lỗi.",
+    "needActual": "Cần ghi Kết quả sau test",
+    "save": "Lưu",
+    "saved": "Đã lưu",
+    "saveAll": "Lưu tất cả ({count})",
+    "saving": "Đang lưu...",
+    "close": "Đóng",
+    "unsavedConfirm": "Còn {count} kết quả chưa lưu. Đóng bảng?"
   },
   "manualRun": {
     "title": "Chạy test tay",
