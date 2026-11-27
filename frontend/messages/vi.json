@@ -568,6 +568,15 @@
       "submitIdle": "Nhập",
       "importing": "Đang nhập...",
       "success": "Đã nhập {count} case",
+      "successWithResults": "Đã nhập {count} case, cập nhật kết quả chờ cho {updated} case",
+      "nothingNew": "Không có case mới hoặc kết quả mới để nhập",
+      "existingSummary": "{cases} case: {created} mới, {updated} đã có (chỉ cập nhật kết quả chờ), {skipped} đã có (bỏ qua)",
+      "colStatus": "Trạng thái",
+      "status": {
+        "PASS": "Pass",
+        "FAIL": "Fail",
+        "BLOCKED": "Blocked"
+      },
       "close": "Đóng",
       "createModule": "+ Tạo module mới",
       "moduleLabel": "Module",
