@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { NextIntlClientProvider } from "next-intl"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { toast } from "sonner"
 
 import { CaseForm } from "@/components/test-cases/case-form"
@@ -9,7 +9,12 @@ import messages from "@/messages/vi.json"
 
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() } }))
 const createMock = vi.hoisted(() => vi.fn())
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }))
+const batchMock = vi.hoisted(() => vi.fn())
+const pushMock = vi.hoisted(() => vi.fn())
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: pushMock }) }))
+vi.mock("@/lib/use-batch-results", () => ({
+  useBatchResults: () => ({ mutateAsync: batchMock, isPending: false }),
+}))
 vi.mock("@/lib/use-test-cases", () => ({
   useCreateTestCase: () => ({ mutateAsync: createMock, isPending: false }),
   useUpdateTestCase: () => ({ mutateAsync: vi.fn(), isPending: false }),
@@ -233,5 +238,121 @@ describe("CaseForm – màn hình", () => {
         "Bạn chưa được giao màn hình nào để viết test case. Hãy nhờ QA Lead giao việc.",
       ),
     ).toBeInTheDocument()
+  })
+
+  describe("Lưu và chạy", () => {
+    function fillCase() {
+      fireEvent.change(screen.getByLabelText("Tiêu đề"), { target: { value: "Đăng nhập đúng" } })
+      fireEvent.change(screen.getByLabelText("Thao tác 1"), { target: { value: "Mở trang" } })
+      fireEvent.change(screen.getByLabelText("Kết quả mong đợi"), { target: { value: "Vào được" } })
+    }
+    const runButton = () => screen.getByRole("button", { name: "Lưu và chạy" })
+
+    beforeEach(() => {
+      createMock.mockReset()
+      batchMock.mockReset()
+      pushMock.mockReset()
+      vi.mocked(toast.warning).mockReset()
+      localStorage.clear()
+      createMock.mockResolvedValue({ id: "TC-000001", version: 1, steps: [{ action: "Mở trang" }] })
+    })
+
+    it("case Test tay có nút Lưu và chạy, case Tự động thì không", () => {
+      renderForm()
+      expect(runButton()).toBeInTheDocument()
+      chooseAutomation()
+      expect(screen.queryByRole("button", { name: "Lưu và chạy" })).not.toBeInTheDocument()
+    })
+
+    it("bấm lần đầu chỉ mở phần kết quả, chưa tạo case", () => {
+      renderForm()
+      expect(screen.queryByLabelText("Môi trường")).not.toBeInTheDocument()
+
+      fireEvent.click(runButton())
+
+      expect(screen.getByLabelText("Môi trường")).toBeInTheDocument()
+      expect(createMock).not.toHaveBeenCalled()
+    })
+
+    it("tạo case rồi ghi kết quả bằng batch-results với đúng mã và version", async () => {
+      batchMock.mockResolvedValue({ run_id: "RUN-0001", saved: [{ case_id: "TC-000001" }], errors: [] })
+      renderForm()
+      fillCase()
+      fireEvent.click(runButton())
+      fireEvent.click(screen.getByLabelText("Kết quả chạy: Pass"))
+      fireEvent.change(screen.getByLabelText("Môi trường"), { target: { value: "Chrome 130" } })
+
+      fireEvent.click(runButton())
+
+      await vi.waitFor(() => expect(batchMock).toHaveBeenCalledTimes(1))
+      expect(createMock).toHaveBeenCalledTimes(1)
+      expect(batchMock).toHaveBeenCalledWith({
+        environment: "Chrome 130",
+        build_version: "",
+        items: [expect.objectContaining({ case_id: "TC-000001", version: 1, status: "PASS" })],
+      })
+      await vi.waitFor(() => expect(pushMock).toHaveBeenCalledWith("/projects/PRJ-0001/test-cases/TC-000001"))
+    })
+
+    it("Fail cần Kết quả sau test mới bấm được và gửi bước lỗi", async () => {
+      batchMock.mockResolvedValue({ run_id: "RUN-0001", saved: [{ case_id: "TC-000001" }], errors: [] })
+      renderForm()
+      fillCase()
+      fireEvent.click(runButton())
+      fireEvent.click(screen.getByLabelText("Kết quả chạy: Fail"))
+      fireEvent.change(screen.getByLabelText("Môi trường"), { target: { value: "Chrome 130" } })
+      expect(runButton()).toBeDisabled()
+
+      fireEvent.change(screen.getByLabelText("Kết quả sau test"), { target: { value: "Báo lỗi 500" } })
+      fireEvent.change(screen.getByLabelText("Bước lỗi"), { target: { value: "1" } })
+      expect(runButton()).toBeEnabled()
+      fireEvent.click(runButton())
+
+      await vi.waitFor(() => expect(batchMock).toHaveBeenCalledTimes(1))
+      expect(batchMock.mock.calls[0][0].items[0]).toMatchObject({
+        status: "FAIL",
+        actual_result: "Báo lỗi 500",
+        failed_step: 1,
+      })
+    })
+
+    it("tạo được nhưng chạy lỗi thì báo đã lưu case và chuyển tới trang case", async () => {
+      batchMock.mockRejectedValue(new Error("Đang có người ghi kết quả, hãy thử lại"))
+      renderForm()
+      fillCase()
+      fireEvent.click(runButton())
+      fireEvent.click(screen.getByLabelText("Kết quả chạy: Pass"))
+      fireEvent.change(screen.getByLabelText("Môi trường"), { target: { value: "Chrome 130" } })
+
+      fireEvent.click(runButton())
+
+      await vi.waitFor(() =>
+        expect(toast.warning).toHaveBeenCalledWith(
+          "Đã lưu case nhưng chưa chạy được: Đang có người ghi kết quả, hãy thử lại",
+        ),
+      )
+      expect(pushMock).toHaveBeenCalledWith("/projects/PRJ-0001/test-cases/TC-000001")
+    })
+
+    it("backend báo lỗi riêng case này thì cũng báo đã lưu nhưng chưa chạy được", async () => {
+      batchMock.mockResolvedValue({
+        run_id: "RUN-0001",
+        saved: [],
+        errors: [{ case_id: "TC-000001", message: "Bạn không có quyền chạy test case này" }],
+      })
+      renderForm()
+      fillCase()
+      fireEvent.click(runButton())
+      fireEvent.click(screen.getByLabelText("Kết quả chạy: Pass"))
+      fireEvent.change(screen.getByLabelText("Môi trường"), { target: { value: "Chrome 130" } })
+
+      fireEvent.click(runButton())
+
+      await vi.waitFor(() =>
+        expect(toast.warning).toHaveBeenCalledWith(
+          "Đã lưu case nhưng chưa chạy được: Bạn không có quyền chạy test case này",
+        ),
+      )
+    })
   })
 })

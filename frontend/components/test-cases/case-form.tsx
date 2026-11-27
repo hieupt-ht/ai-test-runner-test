@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import type {
+  Media,
   Platform,
   Priority,
   Screen,
@@ -33,6 +34,9 @@ import type {
   TestCaseContent,
   TestType,
 } from "@/lib/api/types"
+import { buildBatchItem, isRowComplete, type RowInput } from "@/lib/test-cases/batch-run"
+import { limitEvidence } from "@/lib/test-cases/manual-run"
+import { useBatchResults } from "@/lib/use-batch-results"
 import { useProject } from "@/lib/use-projects"
 import { conflictFrom } from "@/lib/test-cases/conflict"
 import { testCaseFormSchema } from "@/lib/test-cases/form-schema"
@@ -42,6 +46,29 @@ import {
   useTransitionTestCase,
   useUpdateTestCase,
 } from "@/lib/use-test-cases"
+
+// Dùng chung khoá nhớ môi trường với bảng chạy tay (trình duyệt chặn lưu trữ thì coi như không có)
+const ENVIRONMENT_KEY = "manual-run-environment"
+function loadEnvironment(): string {
+  try {
+    return localStorage.getItem(ENVIRONMENT_KEY) ?? ""
+  } catch {
+    return ""
+  }
+}
+function saveEnvironment(value: string) {
+  try {
+    localStorage.setItem(ENVIRONMENT_KEY, value)
+  } catch {
+    /* không nhớ được thì thôi */
+  }
+}
+
+const RUN_STATUSES: { value: RowInput["status"]; label: string }[] = [
+  { value: "PASS", label: "Pass" },
+  { value: "FAIL", label: "Fail" },
+  { value: "BLOCKED", label: "Blocked" },
+]
 
 const SEVERITIES: Severity[] = ["LOW", "MEDIUM", "HIGH"]
 const PRIORITIES: Priority[] = ["P1", "P2", "P3"]
@@ -142,6 +169,7 @@ export function CaseForm({
   })
   const { register, control, handleSubmit, reset, formState } = form
   const executionMode = useWatch({ control, name: "execution_mode" })
+  const stepCount = useWatch({ control, name: "steps" })?.length ?? 0
   const { errors } = formState
 
   const [screenId, setScreenId] = useState(defaultScreenId ?? "")
@@ -157,6 +185,16 @@ export function CaseForm({
   const update = useUpdateTestCase(projectId, caseId, { refresh: false })
   const transition = useTransitionTestCase(projectId, { refresh: false })
   const refreshCases = useRefreshCases(projectId)
+  const batch = useBatchResults(projectId)
+
+  // "Lưu và chạy": phần kết quả mở ngay dưới form (cùng luật với một dòng của bảng chạy hàng loạt)
+  const [runOpen, setRunOpen] = useState(false)
+  const [runStatus, setRunStatus] = useState<RowInput["status"] | null>(null)
+  const [runActual, setRunActual] = useState("")
+  const [runFailedStep, setRunFailedStep] = useState("")
+  const [runEnvironment, setRunEnvironment] = useState(loadEnvironment)
+  const [runBuild, setRunBuild] = useState("")
+  const [runEvidence, setRunEvidence] = useState<Media[]>([])
   const isDirty = formState.isDirty
   useEffect(() => {
     onDirtyChange?.(isDirty)
@@ -168,7 +206,12 @@ export function CaseForm({
     setUploading((prev) => (Boolean(prev[key]) === busy ? prev : { ...prev, [key]: busy }))
   }
   const isUploading = Object.values(uploading).some(Boolean)
-  const busy = create.isPending || update.isPending || transition.isPending || isUploading
+  const busy =
+    create.isPending || update.isPending || transition.isPending || batch.isPending || isUploading
+  const runInput: RowInput | null = runStatus
+    ? { status: runStatus, actual: runActual, failedStep: runFailedStep, evidence: runEvidence }
+    : null
+  const runReady = runInput !== null && runEnvironment.trim() !== "" && isRowComplete(runInput)
 
   function fail(error: unknown) {
     const found = conflictFrom(error)
@@ -232,6 +275,41 @@ export function CaseForm({
     router.push(`/projects/${projectId}/test-cases/${saved.id}`)
   }
 
+  /** Tạo case như nút Lưu, rồi ghi kết quả bằng batch-results. Chạy lỗi thì case vẫn đã tạo. */
+  async function saveAndRun(values: TestCaseContent) {
+    if (!screenId) {
+      setScreenMissing(true)
+      toast.error(t("form.errors.screenRequired"))
+      return
+    }
+    if (!runInput || !runReady) return
+    let saved: TestCase
+    try {
+      saved = await create.mutateAsync({ ...values, screen_id: screenId })
+    } catch (error) {
+      fail(error)
+      return
+    }
+    let problem = ""
+    try {
+      const reply = await batch.mutateAsync({
+        environment: runEnvironment.trim(),
+        build_version: runBuild.trim(),
+        items: [buildBatchItem(saved, runInput)],
+      })
+      problem = reply.errors[0]?.message ?? ""
+    } catch (error) {
+      problem = error instanceof Error ? error.message : String(error)
+    }
+    refreshCases()
+    if (problem) toast.warning(t("form.runFailed", { message: problem }))
+    else {
+      saveEnvironment(runEnvironment.trim())
+      toast.success(t("form.runDone", { id: saved.id }))
+    }
+    router.push(`/projects/${projectId}/test-cases/${saved.id}`)
+  }
+
   // Form chưa hợp lệ: ô lỗi có thể nằm ngoài vùng đang nhìn thấy, nên báo nổi và cuộn tới ô lỗi đầu tiên.
   function onInvalid(invalid: FieldErrors<TestCaseContent>) {
     // Nói rõ ô nào sai (có ô nằm trong mục thu gọn hoặc cột cuộn nên khó thấy chữ đỏ)
@@ -263,6 +341,8 @@ export function CaseForm({
   const fieldError = (message?: string) =>
     message ? <p className="text-xs text-destructive">{t(`form.errors.${message}`)}</p> : null
   // Case test tay không qua bước gửi duyệt: chạy xong là "Đã kiểm thử"
+  // "Lưu và chạy" chỉ khi tạo mới case test tay (case tự động do agent chạy)
+  const showRunButton = !isEdit && executionMode === "MANUAL"
   const showSubmitButton =
     executionMode === "AUTOMATION" && (!isEdit || testCase?.status === "DRAFT")
 
@@ -278,6 +358,18 @@ export function CaseForm({
           {/* Test tay không có bước duyệt nên không gọi là "nháp" */}
           {executionMode === "MANUAL" ? t("form.saveManual") : t("form.saveDraft")}
         </Button>
+        {showRunButton && (
+          <Button
+            type="button"
+            disabled={busy || (runOpen && !runReady)}
+            onClick={() => {
+              if (!runOpen) setRunOpen(true)
+              else void handleSubmit(saveAndRun, onInvalid)()
+            }}
+          >
+            {t("form.saveAndRun")}
+          </Button>
+        )}
         {showSubmitButton && (
           <Button
             type="button"
@@ -484,6 +576,94 @@ export function CaseForm({
           {!Array.isArray(errors.steps) && fieldError(errors.steps?.message)}
         </div>
       </div>
+
+      {showRunButton && runOpen && (
+        <section className="flex flex-col gap-3 rounded-lg border p-4" aria-label={t("form.runTitle")}>
+          <div>
+            <h2 className="text-base font-semibold">{t("form.runTitle")}</h2>
+            <p className="text-xs text-muted-foreground">{t("form.runHint")}</p>
+          </div>
+          <div className="flex flex-wrap gap-4" role="radiogroup" aria-label={t("form.runStatus")}>
+            {RUN_STATUSES.map((option) => (
+              <label key={option.value} className="flex items-center gap-1 text-sm">
+                <input
+                  type="radio"
+                  name="run-status"
+                  checked={runStatus === option.value}
+                  aria-label={`${t("form.runStatus")}: ${option.label}`}
+                  onChange={() => setRunStatus(option.value)}
+                />
+                {option.label}
+              </label>
+            ))}
+          </div>
+          {(runStatus === "FAIL" || runStatus === "BLOCKED") && (
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="run-actual">{t("form.runActual")}</Label>
+              <Textarea
+                id="run-actual"
+                rows={2}
+                maxLength={2000}
+                value={runActual}
+                onChange={(event) => setRunActual(event.target.value)}
+              />
+            </div>
+          )}
+          {runStatus === "FAIL" && (
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="run-failed-step">{t("form.runFailedStep")}</Label>
+              <select
+                id="run-failed-step"
+                className="h-8 w-48 rounded-lg border border-input bg-transparent px-2 text-sm"
+                value={runFailedStep}
+                onChange={(event) => setRunFailedStep(event.target.value)}
+              >
+                <option value="">{t("form.runFailedStepNone")}</option>
+                {Array.from({ length: stepCount }, (_, index) => (
+                  <option key={index} value={String(index + 1)}>
+                    {t("form.runStep", { n: index + 1 })}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          <div className="flex flex-wrap gap-3">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="run-environment">{t("form.runEnvironment")}</Label>
+              <Input
+                id="run-environment"
+                className="w-60"
+                maxLength={200}
+                value={runEnvironment}
+                onChange={(event) => setRunEnvironment(event.target.value)}
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="run-build">{t("form.runBuild")}</Label>
+              <Input
+                id="run-build"
+                className="w-44"
+                maxLength={50}
+                value={runBuild}
+                onChange={(event) => setRunBuild(event.target.value)}
+              />
+            </div>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label>{t("form.runEvidence")}</Label>
+            <MediaPicker
+              value={runEvidence}
+              onChange={(next) => setRunEvidence(limitEvidence(next))}
+              max={21}
+              projectId={projectId}
+              storage={storage}
+              purpose="evidence"
+              onBusyChange={(isBusy) => reportUploading("run-evidence", isBusy)}
+            />
+          </div>
+          {!runReady && <p className="text-xs text-muted-foreground">{t("form.runNeed")}</p>}
+        </section>
+      )}
 
       <ConflictDialog
         message={conflict?.message ?? null}
