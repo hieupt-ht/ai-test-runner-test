@@ -241,10 +241,7 @@ def sync_result_issue(
             github.add_assignees(repo, issue.number, [dev])
             note = f"**Giao cho @{dev}**"
         except GitHubError:
-            note = (
-                f"⚠️ Không gán được issue cho @{dev}, "
-                "hãy kiểm tra tên GitHub và quyền repo."
-            )
+            note = f"⚠️ Không gán được issue cho @{dev}, hãy kiểm tra tên GitHub và quyền repo."
     if result.status == ResultStatus.PASS:
         body = format_pass_comment(
             run,
@@ -267,6 +264,4 @@ def sync_result_issue(
             runner_name=runner_name,
         )
     upsert_result_comment(github, repo, issue.number, body)
-    sync_issue_state(
-        github, repo, issue, result.status == ResultStatus.PASS, mark_bug=bool(dev)
-    )
+    sync_issue_state(github, repo, issue, result.status == ResultStatus.PASS, mark_bug=bool(dev))

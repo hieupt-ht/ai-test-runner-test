@@ -18,6 +18,7 @@ from app.core.locks.redis_lock import redis_lock
 from app.core.models.media import Media
 from app.core.models.test_case import (
     ExecutionMode,
+    PendingResult,
     Platform,
     Priority,
     Severity,
@@ -86,7 +87,31 @@ def _to_record(case: TestCase) -> Record:
         "postcondition": case.postcondition,
         "requirement_ref": case.requirement_ref,
         "execution_mode": case.execution_mode.value,
+        **_pending_record(case.pending),
     }
+
+
+def _pending_record(pending: PendingResult | None) -> Record:
+    """Ba ô kết quả chờ; None thì xoá trống cả ba."""
+    if pending is None:
+        return {"pending_status": "", "pending_actual": "", "pending_failed_step": ""}
+    return {
+        "pending_status": pending.status,
+        "pending_actual": pending.actual_result,
+        "pending_failed_step": "" if pending.failed_step is None else str(pending.failed_step),
+    }
+
+
+def _pending_from(record: Record) -> PendingResult | None:
+    status = record["pending_status"].strip().upper()
+    if not status:
+        return None
+    step = record["pending_failed_step"].strip()
+    return PendingResult(
+        status=status,  # type: ignore[arg-type]
+        actual_result=record["pending_actual"],
+        failed_step=int(step) if step else None,
+    )
 
 
 def _from_record(record: Record) -> TestCase:
@@ -118,6 +143,7 @@ def _from_record(record: Record) -> TestCase:
         execution_mode=ExecutionMode(
             record["execution_mode"].strip().upper() or ExecutionMode.AUTOMATION
         ),
+        pending=_pending_from(record),
     )
 
 
@@ -239,6 +265,40 @@ class TestCaseRepository:
             self._table.update_found(found, _to_record(saved))
             self._after_write()
         return saved
+
+    def set_pending(self, case_id: str, pending: PendingResult | None) -> TestCase:
+        """Ghi (hoặc xoá, khi None) kết quả chờ của một case."""
+        (saved,) = self.set_pending_many([(case_id, pending)])
+        return saved
+
+    def set_pending_many(self, items: list[tuple[str, PendingResult | None]]) -> list[TestCase]:
+        """Ghi kết quả chờ nhiều case một lượt. KHÔNG đổi version/updated_*.
+
+        Chỉ ghi đúng ba ô `pending_*` (các ô khác của dòng giữ nguyên). Giữ khoá tab, đọc thẳng
+        Sheet. Có mã không tồn tại thì báo `TestCaseNotFoundError` và không ghi gì.
+        """
+        if not items:
+            return []
+        wanted = dict(items)
+        with self.lock():
+            numbered = self._table.read_rows_numbered()
+            found = {
+                record["id"]: (row, record) for row, record in numbered if record["id"] in wanted
+            }
+            missing = [case_id for case_id in wanted if case_id not in found]
+            if missing:
+                raise TestCaseNotFoundError(missing[0])
+            self._table.update_many(
+                [
+                    (found[case_id][0], _pending_record(pending))
+                    for case_id, pending in wanted.items()
+                ]
+            )
+            self._after_write()
+        return [
+            _from_record({**found[case_id][1], **_pending_record(pending)})
+            for case_id, pending in wanted.items()
+        ]
 
     def approve_all_in_review(self, actor: str) -> list[TestCase]:
         """Duyệt luôn mọi case IN_REVIEW (khi dự án tắt bước duyệt). Trả các case đã đổi.

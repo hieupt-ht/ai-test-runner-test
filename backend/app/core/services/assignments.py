@@ -83,9 +83,8 @@ class AssignmentService:
 
         for assignment in created:
             self._record(actor, "CREATE", assignment)
-            if (
-                self._notifier is not None
-                and assignment.assignee_email != normalize_email(actor.email)
+            if self._notifier is not None and assignment.assignee_email != normalize_email(
+                actor.email
             ):
                 self._notifier.screen_assigned(
                     email=assignment.assignee_email,

@@ -71,8 +71,7 @@ class NotificationStore:
     def mark_all_read(self, email: str) -> None:
         key = self._key(email)
         updated = [
-            item.model_copy(update={"read": True}).model_dump_json()
-            for item in self.list(email)
+            item.model_copy(update={"read": True}).model_dump_json() for item in self.list(email)
         ]
         self._replace(key, updated)
 
@@ -83,4 +82,3 @@ class NotificationStore:
             pipe.rpush(key, *items)
         pipe.expire(key, self.ttl_seconds)
         pipe.execute()
-

@@ -375,6 +375,13 @@ def test_archive_rejects_wrong_status(an: TestClient, project: Project) -> None:
     assert response.json()["detail"]
 
 
+def test_list_and_detail_expose_pending_field(an: TestClient, project: Project) -> None:
+    create(an, project)
+
+    assert an.get(url(project)).json()[0]["pending"] is None
+    assert an.get(url(project, "/TC-000001")).json()["pending"] is None
+
+
 def test_two_people_save_same_version_second_gets_409(
     an: TestClient, lead: TestClient, project: Project
 ) -> None:

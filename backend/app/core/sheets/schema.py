@@ -82,6 +82,9 @@ TEST_CASE_COLUMNS = [
     "postcondition",
     "requirement_ref",
     "execution_mode",
+    "pending_status",  # PASS/FAIL/BLOCKED hoặc trống: kết quả nhập từ Excel, chưa chạy
+    "pending_actual",
+    "pending_failed_step",
 ]
 RUN_COLUMNS = [
     "id",

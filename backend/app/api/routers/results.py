@@ -151,8 +151,7 @@ def results_for_project(
                 step_results=result.step_results,
                 build_version=run.build_version,
                 issue_url=(
-                    f"https://github.com/{project.repo_full_name}/issues"
-                    f"?q=label%3Atc%3A{case.id}"
+                    f"https://github.com/{project.repo_full_name}/issues?q=label%3Atc%3A{case.id}"
                 ),
             )
     return [item for item in latest.values() if status is None or item.status == status]

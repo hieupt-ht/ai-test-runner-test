@@ -1,5 +1,6 @@
 from datetime import datetime
 from enum import StrEnum
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -104,6 +105,16 @@ def media_of(case: TestCaseContent) -> list[Media]:
     return [*case.guide_media, *(media for step in case.steps for media in step.guide_media)]
 
 
+class PendingResult(BaseModel):
+    """Kết quả test đã có sẵn (nhập từ Excel) nhưng chưa chạy chính thức."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    status: Literal["PASS", "FAIL", "BLOCKED"]
+    actual_result: str = Field(default="", max_length=2000)  # "Kết quả sau test"
+    failed_step: int | None = Field(default=None, ge=1)
+
+
 class TestCase(TestCaseContent):
     """Một test case đầy đủ, như lưu ở tab TestCases."""
 
@@ -115,3 +126,5 @@ class TestCase(TestCaseContent):
     created_at: datetime
     updated_at: datetime
     version: int
+    # Kết quả chờ chạy (None = chưa có). Không tính là nội dung: ghi/xoá không tăng version
+    pending: PendingResult | None = None

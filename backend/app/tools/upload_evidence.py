@@ -128,8 +128,12 @@ def main(argv: list[str] | None = None, *, http: httpx.Client | None = None) -> 
     client = http or httpx.Client(timeout=120)
     try:
         media = upload(
-            args.file, project_id=args.project, note=args.note,
-            base_url=base_url, token=token, http=client,
+            args.file,
+            project_id=args.project,
+            note=args.note,
+            base_url=base_url,
+            token=token,
+            http=client,
         )
     except UploadError as error:
         print(str(error), file=sys.stderr)

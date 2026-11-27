@@ -71,9 +71,7 @@ class GitHubClient(Protocol):
         state: Literal["open", "closed"],
     ) -> IssueInfo: ...
 
-    def ensure_label(
-        self, repo_full_name: str, name: str, *, color: str | None = None
-    ) -> None: ...
+    def ensure_label(self, repo_full_name: str, name: str, *, color: str | None = None) -> None: ...
 
     def list_issue_comments(self, repo_full_name: str, issue_number: int) -> list[IssueComment]: ...
 
@@ -236,9 +234,7 @@ class GitHubAppClient:
             json={"state": state, "labels": labels},
         )
 
-    def add_assignees(
-        self, repo_full_name: str, issue_number: int, assignees: list[str]
-    ) -> None:
+    def add_assignees(self, repo_full_name: str, issue_number: int, assignees: list[str]) -> None:
         """Giao issue cho người khác. GitHub trả 201 dù bỏ qua người không hợp lệ,
         nên phải so danh sách `assignees` trong phản hồi với danh sách đã gửi."""
         response = self._request(

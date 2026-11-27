@@ -117,7 +117,6 @@ class IssueSyncer:
             return "reopened"
         return "updated"
 
-
     def note_case_edited(
         self, project: Project, case: TestCase, *, changed: list[str], needs_rerun: bool
     ) -> None:

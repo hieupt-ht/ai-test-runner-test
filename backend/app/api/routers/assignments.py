@@ -31,9 +31,7 @@ class ChangeDeadlineRequest(BaseModel):
     deadline: date
 
 
-def _service(
-    services: Services, user: User, project_id: str, action: Action
-) -> AssignmentService:
+def _service(services: Services, user: User, project_id: str, action: Action) -> AssignmentService:
     project = load_project(services, user, project_id, action)
     scope = scope_for(services, project)
     return AssignmentService(

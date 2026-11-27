@@ -26,6 +26,7 @@ from app.core.models.test_case import (
     CHANGED_FIELD_LABELS,
     RERUN_FIELDS,
     ExecutionMode,
+    PendingResult,
     TestCase,
     TestCaseContent,
     TestCaseStatus,
@@ -349,10 +350,46 @@ class TestCaseService:
             # Nội dung đã đổi thì phải duyệt/chạy lại từ đầu.
             diff["status"] = [case.status.value, TestCaseStatus.DRAFT.value]
             changes["status"] = TestCaseStatus.DRAFT
+        pending = case.pending
+        if pending and pending.failed_step and pending.failed_step > len(content.steps):
+            # Số bước giảm: bước lỗi chờ không còn đúng, bỏ riêng nó (giữ trạng thái và kết quả)
+            changes["pending"] = pending.model_copy(update={"failed_step": None})
         saved = self._save(user, case, changes, version, "UPDATE", diff)
         self._clean_removed_media(case, content)
         if keep_status:
             self._note_edited(saved, [field for field in _CONTENT_FIELDS if field in diff])
+        return saved
+
+    def set_pending(
+        self, user: User, items: list[tuple[str, PendingResult | None]]
+    ) -> list[TestCase]:
+        """Ghi/xoá kết quả chờ cho nhiều case (cần quyền chạy từng case). Không đổi version.
+
+        Kiểm quyền hết trước, ghi một lượt, rồi ghi AuditLog `PENDING_RESULT` một lượt.
+        """
+        for case_id, _ in items:
+            if not self.can_run(user, self.get_case(case_id)):
+                raise TestCasePermissionError("Bạn không có quyền chạy test case này")
+        saved = self._test_cases.set_pending_many(items)
+        try:
+            self._audit_log.record_many(
+                [
+                    AuditRecord(
+                        actor=user.email,
+                        action="PENDING_RESULT",
+                        entity=AUDIT_ENTITY,
+                        entity_id=case.id,
+                        diff={
+                            "pending": None
+                            if case.pending is None
+                            else case.pending.model_dump(mode="json")
+                        },
+                    )
+                    for case in saved
+                ]
+            )
+        except Exception:
+            logger.warning("Không ghi được lịch sử kết quả chờ", exc_info=True)
         return saved
 
     def transition(

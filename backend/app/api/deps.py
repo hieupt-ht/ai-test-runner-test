@@ -47,6 +47,4 @@ def require(
     user: User, action: Action, *, is_member: bool = False, owns_or_assigned: bool = False
 ) -> None:
     if not can(user, action, is_member=is_member, owns_or_assigned=owns_or_assigned):
-        raise HTTPException(
-            status.HTTP_403_FORBIDDEN, "Bạn không có quyền thực hiện thao tác này"
-        )
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Bạn không có quyền thực hiện thao tác này")

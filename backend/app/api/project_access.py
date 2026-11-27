@@ -38,9 +38,7 @@ def load_project(
 
     # Quyền theo từng test case (Tester chỉ sửa case của mình) kiểm tra sau, ở M3.
     if not can(user, action, is_member=is_member, owns_or_assigned=True):
-        raise HTTPException(
-            status.HTTP_403_FORBIDDEN, "Bạn không có quyền thực hiện thao tác này"
-        )
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Bạn không có quyền thực hiện thao tác này")
 
     is_write = action != Action.VIEW_PROJECT
     if project.archived and is_write and not allow_archived:
@@ -52,7 +50,5 @@ def project_permissions(services: Services, user: User, project: Project) -> lis
     """Danh sách việc user được làm trong dự án, để giao diện ẩn/hiện nút."""
     is_member = services.members.is_member(project.id, user.email)
     return [
-        action
-        for action in Action
-        if can(user, action, is_member=is_member, owns_or_assigned=True)
+        action for action in Action if can(user, action, is_member=is_member, owns_or_assigned=True)
     ]
