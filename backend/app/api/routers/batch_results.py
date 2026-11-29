@@ -1,6 +1,7 @@
 """Tester chạy hàng loạt: một request ghi kết quả nhiều case trong MỘT Run."""
 
 import logging
+from dataclasses import dataclass
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, status
@@ -23,7 +24,7 @@ from app.api.services import Services
 from app.core.locks.redis_lock import LockTimeout
 from app.core.models.media import Media
 from app.core.models.project import Project
-from app.core.models.run import Evidence, Result, ResultStatus, RunScope, RunStatus
+from app.core.models.run import Evidence, Result, ResultStatus, Run, RunScope, RunStatus
 from app.core.models.test_case import ExecutionMode, TestCase, TestCaseStatus
 from app.core.models.user import User
 from app.core.permissions import Action
@@ -132,11 +133,28 @@ def submit_batch_results(
     service = service_for(services, project)
     scope = scope_for(services, project)
     try:
-        # Giữ khoá test-cases từ lúc kiểm version tới lúc xoá kết quả chờ (spec mục 5)
+        # Giữ khoá test-cases từ lúc kiểm version tới lúc xoá kết quả chờ (spec mục 5). Mọi việc
+        # còn lại (tính lại trạng thái việc, issue, thông báo) làm SAU khi nhả khoá: khoá
+        # assignments phải lấy trước test-cases, và để khoá không bị giữ lâu.
         with service.lock():
-            return _record(services, project, user, service, scope, body)
+            recorded = _record(services, project, user, service, scope, body)
     except (RunInProgressError, LockTimeout):
         raise HTTPException(status.HTTP_409_CONFLICT, BUSY) from None
+    if isinstance(recorded, JSONResponse):
+        return recorded
+    return _after(services, project, user, service, scope, recorded)
+
+
+@dataclass
+class _Recorded:
+    """Những gì đã ghi xong dưới khoá, để làm nốt các việc phụ ngoài khoá."""
+
+    run: Run
+    results: list[Result]
+    accepted: list[tuple[BatchItem, TestCase]]
+    errors: list[BatchError]
+    finished: list[TestCase]
+    changed: list[TestCase]
 
 
 def _record(
@@ -146,7 +164,7 @@ def _record(
     service: TestCaseService,
     scope: ProjectScope,
     body: BatchRequest,
-) -> BatchResponse | JSONResponse:
+) -> "_Recorded | JSONResponse":
     cases = {case.id: case for case in service.list_cases()}
     accepted: list[tuple[BatchItem, TestCase]] = []
     errors: list[BatchError] = []
@@ -211,18 +229,35 @@ def _record(
     run.failed = sum(1 for r in results if r.status == ResultStatus.FAIL)
     scope.runs.save(run)
 
-    finished = service.finish_batch(
-        user, [(case.id, item.version, item.status != "BLOCKED") for item, case in accepted]
+    finished, changed = service.finish_batch(
+        user,
+        [(case.id, item.version, item.status != "BLOCKED") for item, case in accepted],
+        {case.id: case for _, case in accepted},
     )
-    by_id = {case.id: case for case in finished}
-    failed_creators = [case.created_by for (item, case) in accepted if item.status == "FAIL"]
-    notify_results_recorded(services, project, run, failed_case_creators=failed_creators)
-    for result in results:
+    return _Recorded(run, results, accepted, errors, finished, changed)
+
+
+def _after(
+    services: Services,
+    project: Project,
+    user: User,
+    service: TestCaseService,
+    scope: ProjectScope,
+    done: _Recorded,
+) -> BatchResponse:
+    """Việc phụ sau khi kết quả đã ghi (ngoài khoá): lỗi chỉ ghi log, không làm hỏng request."""
+    by_id = {case.id: case for case in done.finished}
+    service.after_batch(done.changed)
+    failed_creators = [case.created_by for (item, case) in done.accepted if item.status == "FAIL"]
+    notify_results_recorded(services, project, done.run, failed_case_creators=failed_creators)
+    for result in done.results:
         if result.status != ResultStatus.BLOCKED and result.test_case_id in by_id:
-            _sync_issue(services, project, run, result, by_id[result.test_case_id], user)
-    prune_evidence(scope.results, services.media_janitor, {c.id for _, c in accepted})
+            _sync_issue(services, project, done.run, result, by_id[result.test_case_id], user)
+    prune_evidence(scope.results, services.media_janitor, {c.id for _, c in done.accepted})
     return BatchResponse(
-        run_id=run.id,
-        saved=[BatchSaved(case_id=case.id, case=by_id.get(case.id, case)) for _, case in accepted],
-        errors=errors,
+        run_id=done.run.id,
+        saved=[
+            BatchSaved(case_id=case.id, case=by_id.get(case.id, case)) for _, case in done.accepted
+        ],
+        errors=done.errors,
     )

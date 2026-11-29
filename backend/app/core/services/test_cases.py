@@ -352,10 +352,6 @@ class TestCaseService:
             # Nội dung đã đổi thì phải duyệt/chạy lại từ đầu.
             diff["status"] = [case.status.value, TestCaseStatus.DRAFT.value]
             changes["status"] = TestCaseStatus.DRAFT
-        pending = case.pending
-        if pending and pending.failed_step and pending.failed_step > len(content.steps):
-            # Số bước giảm: bước lỗi chờ không còn đúng, bỏ riêng nó (giữ trạng thái và kết quả)
-            changes["pending"] = pending.model_copy(update={"failed_step": None})
         saved = self._save(user, case, changes, version, "UPDATE", diff)
         self._clean_removed_media(case, content)
         if keep_status:
@@ -408,19 +404,24 @@ class TestCaseService:
             logger.warning("Không xoá được kết quả chờ của case %s", case.id, exc_info=True)
             return case
 
-    def finish_batch(self, user: User, items: list[tuple[str, int, bool]]) -> list[TestCase]:
+    def finish_batch(
+        self, user: User, items: list[tuple[str, int, bool]], known: dict[str, TestCase]
+    ) -> tuple[list[TestCase], list[TestCase]]:
         """Sau khi ghi kết quả hàng loạt: xoá kết quả chờ, case Nháp -> Đã kiểm thử.
 
-        Một lượt ghi Sheet cho cả lô, một lượt ghi AuditLog; mỗi màn hình tính lại trạng thái
-        việc một lần. Lỗi sau khi ghi kết quả chỉ ghi log. `items` như `finish_many`.
+        Trả (các case sau khi xử lý, các case vừa đổi trạng thái). Một lượt ghi Sheet và một
+        lượt ghi AuditLog cho cả lô. KHÔNG ném lỗi: kết quả đã nằm trong Sheet nên lỗi ở đây
+        chỉ ghi log (ném lỗi sẽ khiến người dùng bấm lại và sinh kết quả trùng). `known` là các
+        case đã đọc trước đó, dùng khi không đọc lại được. Việc tính lại trạng thái việc và đồng
+        bộ issue làm sau bằng `after_batch`, ngoài khoá test-cases (đúng thứ tự khoá).
         """
-        before = {case.id: case.status for case in self._test_cases.list_all()}
         try:
+            before = {case_id: case.status for case_id, case in known.items()}
             finished = self._test_cases.finish_many(items, actor=normalize_email(user.email))
         except Exception:
             logger.warning("Không cập nhật được case sau khi chạy hàng loạt", exc_info=True)
-            return [self.get_case(case_id) for case_id, _, _ in items]
-        changed = [c for c in finished if before.get(c.id) != c.status]
+            return [known[case_id] for case_id, _, _ in items if case_id in known], []
+        changed = [c for c in finished if before.get(c.id) not in (None, c.status)]
         try:
             self._audit_log.record_many(
                 [
@@ -436,11 +437,14 @@ class TestCaseService:
             )
         except Exception:
             logger.warning("Không ghi được lịch sử chạy hàng loạt", exc_info=True)
+        return finished, changed
+
+    def after_batch(self, changed: list[TestCase]) -> None:
+        """Đồng bộ issue và tính lại trạng thái việc cho các case vừa đổi (gọi sau khi nhả khoá)."""
         for case in changed:
             self._sync_issue(case)
         for screen_id in dict.fromkeys(case.screen_id for case in changed):
             self._refresh_status(screen_id)
-        return finished
 
     def transition(
         self, user: User, case_id: str, action: CaseAction, *, version: int, comment: str = ""

@@ -7,7 +7,7 @@ Chống ghi đè nhau bằng số `version`: người lưu phải nói mình đa
 
 import json
 from collections.abc import Iterator, Sequence
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from datetime import datetime
 
 from redis import Redis
@@ -255,11 +255,17 @@ class TestCaseRepository:
             current = _from_record(found.record)
             if current.version != expected_version:
                 raise VersionConflictError(current)
+            # Kết quả chờ không thuộc nội dung: luôn lấy bản mới nhất trên Sheet (case đọc từ đầu
+            # request có thể đã cũ), chỉ bỏ "bước lỗi" nếu số bước giảm xuống dưới nó.
+            pending = current.pending
+            if pending and pending.failed_step and pending.failed_step > len(case.steps):
+                pending = pending.model_copy(update={"failed_step": None})
             saved = case.model_copy(
                 update={
                     "version": expected_version + 1,
                     "updated_by": actor,
                     "updated_at": _now_like_sheet(),
+                    "pending": pending,
                 }
             )
             self._table.update_found(found, _to_record(saved))
@@ -274,13 +280,14 @@ class TestCaseRepository:
     def set_pending_many(self, items: Sequence[tuple[str, PendingResult | None]]) -> list[TestCase]:
         """Ghi kết quả chờ nhiều case một lượt. KHÔNG đổi version/updated_*.
 
-        Chỉ ghi đúng ba ô `pending_*` (các ô khác của dòng giữ nguyên). Giữ khoá tab, đọc thẳng
-        Sheet. Có mã không tồn tại thì báo `TestCaseNotFoundError` và không ghi gì.
+        Giữ khoá tab rồi khoá từng bản ghi (cùng khoá với `save`, nên không ghi đè lẫn nhau),
+        đọc thẳng Sheet và chỉ đổi ba ô `pending_*` trong dòng vừa đọc.
+        Có mã không tồn tại thì báo `TestCaseNotFoundError` và không ghi gì.
         """
         if not items:
             return []
         wanted = dict(items)
-        with self.lock():
+        with self.lock(), self._record_locks(list(wanted)):
             numbered = self._table.read_rows_numbered()
             found = {
                 record["id"]: (row, record) for row, record in numbered if record["id"] in wanted
@@ -310,7 +317,7 @@ class TestCaseRepository:
         if not items:
             return []
         wanted = {case_id: (version, tested) for case_id, version, tested in items}
-        with self.lock():
+        with self.lock(), self._record_locks(list(wanted)):
             now = _now_like_sheet()
             updates: list[tuple[int, Record]] = []
             done: list[TestCase] = []
@@ -369,6 +376,17 @@ class TestCaseRepository:
             self._table.update_many([(row, _to_record(case)) for row, case in changed])
             self._after_write()
         return [case for _, case in changed]
+
+    @contextmanager
+    def _record_locks(self, case_ids: list[str]) -> Iterator[None]:
+        """Khoá từng bản ghi như `save` (luôn sau khoá tab; sắp theo mã để không chờ vòng)."""
+        with ExitStack() as stack:
+            for case_id in sorted(case_ids):
+                key = f"lock:{self._project_id}:test-case:{case_id}"
+                stack.enter_context(
+                    redis_lock(self._redis, key, wait_seconds=self._lock_wait_seconds)
+                )
+            yield
 
     @contextmanager
     def lock(self) -> Iterator[None]:

@@ -196,6 +196,34 @@ describe("Danh sách test case – chạy hàng loạt", () => {
     expect(screen.getByRole("dialog")).toHaveTextContent("Bảng chạy: TC-000001,TC-000003")
   })
 
+  it("chọn tất cả chỉ lấy tối đa 50 case (một request ghi tối đa 50)", () => {
+    asRunner()
+    mocks.cases = Array.from({ length: 60 }, (_, i) =>
+      makeCase({ id: `TC-${String(i + 1).padStart(6, "0")}` }),
+    )
+    renderPage()
+
+    fireEvent.click(screen.getByLabelText("Chọn tất cả case chạy được"))
+
+    expect(screen.getByRole("button", { name: "Chạy 50 case" })).toBeInTheDocument()
+  })
+
+  it("đã chọn đủ 50 thì không chọn thêm được", () => {
+    asRunner()
+    mocks.cases = Array.from({ length: 60 }, (_, i) =>
+      makeCase({ id: `TC-${String(i + 1).padStart(6, "0")}` }),
+    )
+    renderPage()
+    fireEvent.click(screen.getByLabelText("Chọn tất cả case chạy được"))
+
+    // 25 case mỗi trang: sang trang 3 có case thứ 51..60
+    fireEvent.click(screen.getByRole("button", { name: "Trang sau" }))
+    fireEvent.click(screen.getByRole("button", { name: "Trang sau" }))
+    fireEvent.click(screen.getByLabelText("Chọn case TC-000051 để chạy"))
+
+    expect(screen.getByRole("button", { name: "Chạy 50 case" })).toBeInTheDocument()
+  })
+
   it("chỉ case chạy được mới có ô chọn", () => {
     asRunner()
     mocks.cases = [

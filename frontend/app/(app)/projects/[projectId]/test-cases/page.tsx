@@ -23,7 +23,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { countReadiness, isRunnable } from "@/lib/test-cases/batch-run"
+import { countReadiness, isRunnable, MAX_BATCH } from "@/lib/test-cases/batch-run"
 import { filterTestCases, paginate, type CaseFilters } from "@/lib/test-cases/filter"
 import { approvableIds, batchItems, toggleAll, toggleId } from "@/lib/test-cases/selection"
 import { useResults } from "@/lib/use-results"
@@ -94,7 +94,11 @@ function TestCaseList() {
   const canRun = Boolean(project?.permissions.includes("RUN_TEST_CASE")) && !project?.archived
   const readiness = useMemo(() => countReadiness(cases), [cases])
   // Ô chọn để chạy: mọi case chạy được trong bộ lọc hiện tại (mọi trang)
-  const runnableIds = useMemo(() => filtered.filter(isRunnable).map((c) => c.id), [filtered])
+  // Một request ghi tối đa MAX_BATCH case nên "chọn tất cả" chỉ lấy từng đó case đầu tiên
+  const runnableIds = useMemo(
+    () => filtered.filter(isRunnable).map((c) => c.id).slice(0, MAX_BATCH),
+    [filtered],
+  )
   const allRunnableSelected =
     runnableIds.length > 0 && runnableIds.every((id) => runSelected.has(id))
   const columnCount = 9 + (canReview ? 1 : 0) + (canRun ? 1 : 0)
@@ -314,7 +318,13 @@ function TestCaseList() {
                         type="checkbox"
                         aria-label={t("run.selectCase", { id: testCase.id })}
                         checked={runSelected.has(testCase.id)}
-                        onChange={() => setRunSelected((current) => toggleId(current, testCase.id))}
+                        onChange={() => {
+                          if (!runSelected.has(testCase.id) && runSelected.size >= MAX_BATCH) {
+                            toast.warning(t("run.limit", { max: MAX_BATCH }))
+                            return
+                          }
+                          setRunSelected((current) => toggleId(current, testCase.id))
+                        }}
                       />
                     )}
                   </TableCell>

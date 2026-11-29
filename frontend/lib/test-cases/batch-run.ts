@@ -1,6 +1,9 @@
 import type { BatchItem, Media, TestCase } from "@/lib/api/types"
 import { limitEvidence, splitEvidence } from "@/lib/test-cases/manual-run"
 
+/** Backend nhận tối đa 50 case trong một request chạy hàng loạt. */
+export const MAX_BATCH = 50
+
 /** Case chạy tay đang Nháp hoặc Đã kiểm thử: gửi kết quả được (backend còn xét quyền từng case). */
 export function isRunnable(testCase: TestCase): boolean {
   return (

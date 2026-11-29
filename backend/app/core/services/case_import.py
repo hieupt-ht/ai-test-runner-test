@@ -588,10 +588,16 @@ def check_import(
             summary.skipped += 1
             continue
         problem = _result_problem(match)
+        column = "Trạng thái"
         if problem is None and can_run is not None and not can_run(match):
             problem = _CANNOT_RUN
+        step = case.pending.failed_step
+        if problem is None and step is not None and step > len(match.steps):
+            # Số bước đã kiểm theo FILE; case đã có trên Sheet có thể có số bước khác
+            problem = f"Bước lỗi phải từ 1 đến {len(match.steps)} (case đã có)"
+            column = "Bước lỗi"
         if problem is not None:
-            errors.append(ImportIssue(row=case.row, column="Trạng thái", message=problem))
+            errors.append(ImportIssue(row=case.row, column=column, message=problem))
         else:
             summary.updated_pending += 1
     errors.sort(key=lambda e: e.row or 0)

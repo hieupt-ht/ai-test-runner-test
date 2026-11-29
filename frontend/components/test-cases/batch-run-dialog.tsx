@@ -57,6 +57,7 @@ type Row = {
   dirty: boolean // người dùng đã tự chọn/sửa (khác với dòng chỉ điền sẵn từ kết quả chờ)
   saved: boolean
   error: string
+  version: number // version của case lúc mở bảng: danh sách tải lại cũng không đổi số này
 }
 
 function initialRow(testCase: TestCase): Row {
@@ -69,6 +70,7 @@ function initialRow(testCase: TestCase): Row {
     dirty: false,
     saved: false,
     error: "",
+    version: testCase.version,
   }
 }
 
@@ -137,13 +139,20 @@ export function BatchRunDialog({ projectId, storage = "cloudinary", cases, open,
       const reply = await run.mutateAsync({
         environment: environment.trim(),
         build_version: buildVersion.trim(),
-        items: targets.map(({ testCase, input }) => buildBatchItem(testCase, input)),
+        items: targets.map(({ testCase, input }) =>
+          // Gửi version lúc mở bảng, để "Case vừa được sửa" vẫn bắt được lần sửa xen giữa
+          buildBatchItem({ ...testCase, version: rows[testCase.id].version }, input),
+        ),
       })
       saveEnvironment(environment.trim())
       setRows((prev) => {
         const next = { ...prev }
         for (const saved of reply.saved) {
-          if (next[saved.case_id]) next[saved.case_id] = { ...next[saved.case_id], saved: true, error: "" }
+          const sent = targets.find((target) => target.testCase.id === saved.case_id)
+          if (next[saved.case_id] && sent) {
+            // Hiện đúng kết quả đã gửi (người dùng không đổi được trong lúc chờ nữa)
+            next[saved.case_id] = { ...next[saved.case_id], status: sent.input.status, saved: true, error: "" }
+          }
         }
         return next
       })
@@ -262,7 +271,7 @@ export function BatchRunDialog({ projectId, storage = "cloudinary", cases, open,
                           type="radio"
                           name={`row-${testCase.id}`}
                           checked={row.status === option.value}
-                          disabled={row.saved}
+                          disabled={row.saved || busy}
                           aria-label={`${testCase.id}: ${option.label}`}
                           onChange={() => choose(testCase, option.value)}
                         />

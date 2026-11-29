@@ -51,13 +51,17 @@ const CASES = [
   makeCase("TC-000003", "Quên mật khẩu"),
 ]
 
-function renderDialog(cases: TestCase[] = CASES, onOpenChange = vi.fn()) {
-  render(
+function dialogTree(cases: TestCase[], onOpenChange: () => void) {
+  return (
     <NextIntlClientProvider locale="vi" messages={messages}>
       <BatchRunDialog projectId="P1" storage="cloudinary" cases={cases} open onOpenChange={onOpenChange} />
-    </NextIntlClientProvider>,
+    </NextIntlClientProvider>
   )
-  return onOpenChange
+}
+
+function renderDialog(cases: TestCase[] = CASES, onOpenChange = vi.fn()) {
+  const view = render(dialogTree(cases, onOpenChange))
+  return Object.assign(onOpenChange, { rerenderCases: (next: TestCase[]) => view.rerender(dialogTree(next, onOpenChange)) })
 }
 
 function savedReply(...ids: string[]) {
@@ -82,6 +86,33 @@ describe("Bảng chạy hàng loạt", () => {
     localStorage.clear()
   })
   afterEach(cleanup)
+
+  it("đang gửi thì khoá các nút chọn kết quả, kết quả hiện đúng cái đã gửi", async () => {
+    let finish: (value: unknown) => void = () => {}
+    mocks.run.mockReturnValue(new Promise((resolve) => (finish = resolve)))
+    renderDialog()
+    setEnvironment()
+
+    choose("TC-000001", "Pass")
+
+    await waitFor(() => expect(screen.getByLabelText("TC-000001: Fail")).toBeDisabled())
+    expect(screen.getByLabelText("TC-000001: Pass")).toBeDisabled()
+    finish(savedReply("TC-000001"))
+    expect(await screen.findByText("Đã chạy 1/3")).toBeInTheDocument()
+    expect(screen.getByLabelText("TC-000001: Pass")).toBeChecked()
+  })
+
+  it("danh sách tải lại với version mới thì dòng chưa lưu vẫn gửi version lúc mở bảng", async () => {
+    mocks.run.mockResolvedValue(savedReply("TC-000002"))
+    const view = renderDialog()
+    setEnvironment()
+    view.rerenderCases(CASES.map((c) => ({ ...c, version: 9 }) as TestCase))
+
+    choose("TC-000002", "Pass")
+
+    await waitFor(() => expect(mocks.run).toHaveBeenCalledTimes(1))
+    expect(mocks.run.mock.calls[0][0].items[0]).toMatchObject({ case_id: "TC-000002", version: 3 })
+  })
 
   it("liệt kê từng case kèm tiến độ đã chạy", () => {
     renderDialog()

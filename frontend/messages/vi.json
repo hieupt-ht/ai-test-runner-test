@@ -380,7 +380,8 @@
       "selectCase": "Chọn case {id} để chạy",
       "selected": "Đã chọn {count} case để chạy",
       "action": "Chạy {count} case",
-      "clear": "Bỏ chọn"
+      "clear": "Bỏ chọn",
+      "limit": "Mỗi lần chạy tối đa {max} case. Hãy chạy lô này rồi chọn tiếp."
     },
     "pendingBadge": "Chờ chạy: {status}",
     "pendingStatus": {
