@@ -6,7 +6,7 @@ Chống ghi đè nhau bằng số `version`: người lưu phải nói mình đa
 """
 
 import json
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from datetime import datetime
 
@@ -108,7 +108,7 @@ def _pending_from(record: Record) -> PendingResult | None:
         return None
     step = record["pending_failed_step"].strip()
     return PendingResult(
-        status=status,  # type: ignore[arg-type]
+        status=status,
         actual_result=record["pending_actual"],
         failed_step=int(step) if step else None,
     )
@@ -271,7 +271,7 @@ class TestCaseRepository:
         (saved,) = self.set_pending_many([(case_id, pending)])
         return saved
 
-    def set_pending_many(self, items: list[tuple[str, PendingResult | None]]) -> list[TestCase]:
+    def set_pending_many(self, items: Sequence[tuple[str, PendingResult | None]]) -> list[TestCase]:
         """Ghi kết quả chờ nhiều case một lượt. KHÔNG đổi version/updated_*.
 
         Chỉ ghi đúng ba ô `pending_*` (các ô khác của dòng giữ nguyên). Giữ khoá tab, đọc thẳng

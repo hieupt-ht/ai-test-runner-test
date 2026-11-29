@@ -437,7 +437,7 @@ def _read_pending(
             return None
         failed_step = int(step_text)
     return PendingResult(
-        status=status,  # type: ignore[arg-type]
+        status=status,
         actual_result=actual,
         failed_step=failed_step,
     )
