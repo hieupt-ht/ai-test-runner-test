@@ -32,9 +32,7 @@ def approved_case(an: TestClient, lead: TestClient, project: Project, **changes:
     return str(case["id"])
 
 
-def seed_three(
-    an: TestClient, lead: TestClient, project: Project
-) -> tuple[str, str, str]:
+def seed_three(an: TestClient, lead: TestClient, project: Project) -> tuple[str, str, str]:
     """2 case regression + 1 case thường, đã duyệt và đã có issue trên GitHub giả."""
     ids = (
         approved_case(an, lead, project, regression=True),
@@ -135,9 +133,7 @@ def post_results(client: TestClient, project: Project, run_id: str | None, *case
     }
     if run_id is not None:
         body["run_id"] = run_id
-    return client.post(
-        f"/api/agent/projects/{project.id}/results", json=body, headers=TOKEN
-    )
+    return client.post(f"/api/agent/projects/{project.id}/results", json=body, headers=TOKEN)
 
 
 @pytest.fixture

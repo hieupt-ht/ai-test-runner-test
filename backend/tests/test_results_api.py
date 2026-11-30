@@ -41,9 +41,7 @@ def project(
     )
 
 
-def browser(
-    app: FastAPI, users: UserRepository, email: str, role: Role
-) -> TestClient:
+def browser(app: FastAPI, users: UserRepository, email: str, role: Role) -> TestClient:
     return client_for(app, users, email, role)
 
 
@@ -52,9 +50,7 @@ def seed_results(app: FastAPI, project: Project) -> tuple[str, str]:
     login_screen = scope.screens.create(
         name="Đăng nhập", description="", route="/login", code_paths=[]
     )
-    home_screen = scope.screens.create(
-        name="Trang chủ", description="", route="/", code_paths=[]
-    )
+    home_screen = scope.screens.create(name="Trang chủ", description="", route="/", code_paths=[])
     content = TestCaseContent(
         title="Đăng nhập",
         steps=[TestStep(action="Mở trang")],
@@ -169,9 +165,7 @@ def test_filter_by_status(
 ) -> None:
     first_id, _ = seed_results(app, project)
 
-    response = browser(app, users, "lead@x.com", Role.QA_LEAD).get(
-        path(project, "?status=FAIL")
-    )
+    response = browser(app, users, "lead@x.com", Role.QA_LEAD).get(path(project, "?status=FAIL"))
 
     assert response.status_code == 200
     assert [item["case_id"] for item in response.json()] == [first_id]
@@ -295,7 +289,10 @@ def seed_mixed(app: FastAPI, project: Project) -> tuple[str, str]:
     )
     for index, rows in enumerate([[web.id, android.id], [web.id]]):
         run = scope.runs.create(
-            triggered_by="agent", scope=RunScope(), branch="main", total=len(rows),
+            triggered_by="agent",
+            scope=RunScope(),
+            branch="main",
+            total=len(rows),
             build_version=f"1.0.{index}",
         )
         run.status = RunStatus.COMPLETED
@@ -304,12 +301,19 @@ def seed_mixed(app: FastAPI, project: Project) -> tuple[str, str]:
         scope.results.append_batch(
             [
                 Result(
-                    id=f"{run.id}-{case_id}", run_id=run.id, test_case_id=case_id,
-                    status=ResultStatus.FAIL, reason="Lỗi", failed_step=1,
+                    id=f"{run.id}-{case_id}",
+                    run_id=run.id,
+                    test_case_id=case_id,
+                    status=ResultStatus.FAIL,
+                    reason="Lỗi",
+                    failed_step=1,
                     created_at=run.finished_at,
                     step_results=[StepResult(step_no=1, status="FAIL", actual="Sai")],
-                    actual_result="Thấy lỗi", environment="Pixel 7", executed_by="codex-win",
-                    case_version=1, dev_owner="nguyenvana",
+                    actual_result="Thấy lỗi",
+                    environment="Pixel 7",
+                    executed_by="codex-win",
+                    case_version=1,
+                    dev_owner="nguyenvana",
                 )
                 for case_id in rows
             ]
@@ -326,9 +330,7 @@ def lead_get(
     return response.json()
 
 
-def test_item_has_full_detail(
-    app: FastAPI, users: UserRepository, project: Project
-) -> None:
+def test_item_has_full_detail(app: FastAPI, users: UserRepository, project: Project) -> None:
     web, _ = seed_mixed(app, project)
     item = next(i for i in lead_get(app, users, project) if i["case_id"] == web)
     assert item["platform"] == "WEB" and item["regression"] is False
@@ -342,9 +344,7 @@ def test_item_has_full_detail(
     )
 
 
-def test_filter_by_platform(
-    app: FastAPI, users: UserRepository, project: Project
-) -> None:
+def test_filter_by_platform(app: FastAPI, users: UserRepository, project: Project) -> None:
     _, android = seed_mixed(app, project)
     items = lead_get(app, users, project, "?platform=ANDROID")
     assert [i["case_id"] for i in items] == [android]
@@ -359,9 +359,7 @@ def test_run_id_filter_returns_that_run_even_if_newer_exists(
     assert {i["run_id"] for i in items} == {"RUN-0001"}
 
 
-def test_regression_only_filter(
-    app: FastAPI, users: UserRepository, project: Project
-) -> None:
+def test_regression_only_filter(app: FastAPI, users: UserRepository, project: Project) -> None:
     _, android = seed_mixed(app, project)
     items = lead_get(app, users, project, "?regression_only=true")
     assert [i["case_id"] for i in items] == [android]

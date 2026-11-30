@@ -10,12 +10,22 @@ M1–M3 đã nằm ở `develop`. Kế hoạch mới ở `docs/superpowers/plans
 
 Kế hoạch thông báo và bảng kết quả ở `docs/superpowers/plans/2026-11-14-notifications-results-dashboard.md` đã hoàn thành đủ 10 task. Ứng dụng hiện có chuông thông báo, trang Kết quả, hai tab "Đang làm"/"Đã xong", trang Tổng quan theo vai trò và hộp thoại dùng tốt hơn trên màn hình hẹp. Thông báo lưu trong Redis 30 ngày, tối đa 100 cái mỗi người; mất thông báo không làm mất dữ liệu chính. Cách cấu hình Codex và prompt mẫu ở `docs/codex-agent.md`. Tính năng **Chạy lại** đã xong: nút ở trang Kết quả (QA Lead/Admin) gọi `POST /api/projects/{project_id}/test-cases/{case_id}/request-rerun`, app comment + mở lại issue + gắn nhãn `needs-rerun`; khi có kết quả mới app tự bỏ nhãn này. Đã chạy thử trên repo thật `hieupt-ht/ShopHub` (RUN-0005). Codex **không** tự comment lên issue, app làm việc đó bằng GitHub App. Kiểm tra cuối: backend **388 test**, frontend **105 test** qua; `mypy app`, `ruff check`, typecheck, lint và build đều sạch.
 
-## Đã xong (2026-11-27): nhập kết quả từ Excel — Phần 1 (nhánh `feature/import-results`, chưa push)
+## Đã xong (2026-11-27): nhập kết quả từ Excel — Phần 2 (nhánh `feature/import-results-batch`, chưa push)
+
+Kế hoạch `docs/superpowers/plans/2026-11-27-import-results-part2.md` (8 task, tự làm một mạch), thiết kế mục 4 của `docs/superpowers/specs/2026-11-27-import-results-batch-run-design.md`. DECISIONS số 44.
+
+- **Excel:** thêm 3 cột tuỳ chọn "Kết quả sau test", "Trạng thái" (Pass/Fail/Blocked, nhận cả Đạt/Không đạt/Bị chặn), "Bước lỗi", "Link bằng chứng" (link https, vd. Google Drive; lưu thành `legacy_url` của kết quả); file 16–20 cột đều hợp lệ; file mẫu 20 cột. Cột thứ 17 sai tên giờ là lỗi (trước đây bị bỏ qua).
+- **Kết quả chờ:** 4 cột `pending_*` ở tab `TestCases`; nhập lại file chỉ cập nhật kết quả chờ cho case đã có (không tạo trùng, không đổi nội dung/version). Hai dòng cùng tiêu đề trong một file là lỗi.
+- **Chạy hàng loạt:** `POST /api/projects/{id}/test-cases/batch-results` (tối đa 50 case, một Run, lỗi riêng từng case, 422 khi không ghi được case nào); trang Test case có bộ lọc "Sẵn sàng chạy/Thiếu kết quả", nhãn "Chờ chạy", ô chọn và bảng chạy; form tạo case có nút "Lưu và chạy". Chạy tay không còn bắt buộc bước lỗi.
+- **Kiểm tra:** backend 1014 test, ruff sạch (mypy còn 1 lỗi cũ ở `routers/screens.py`, không thuộc nhánh này); frontend 423 test qua (dùng `npx vitest run --testTimeout=60000` để tránh lỗi hết giờ giả). Đã review cả nhánh bằng agent riêng và sửa 6 lỗi quan trọng.
+- **Chưa làm / ghi nhận:** "Sẵn sàng chạy" xét theo quyền chạy của dự án chứ chưa theo từng case (backend vẫn từ chối từng case); link issue chưa hiện trong bảng chạy (issue đồng bộ nền).
+
+## Đã xong (2026-11-27): nhập kết quả từ Excel — Phần 1 (đã merge vào `main` qua PR #13)
 
 - Tester tự tạo module (tên không trùng) và tự nhận luôn, hạn hôm nay + 7 ngày; nhận lỗi thì xoá module vừa tạo. Đổi tên/xoá module vẫn chỉ QA.
 - Kết quả Fail chạy tay không còn bắt buộc ảnh/video (DECISIONS số 43); panel chỉ nhắc màu vàng.
 - Nút "Nhập từ Excel" hiện cho mọi người tạo được case; trang Màn hình có "Thêm module" cho tester; hộp thoại nhập có lối tắt "+ Tạo module mới".
-- **Còn chờ:** Phần 2 (cột kết quả trong Excel, lưu kết quả chờ, chạy hàng loạt, nút "Lưu và chạy") — cần kế hoạch riêng, xem `docs/superpowers/specs/2026-11-27-import-results-batch-run-design.md` mục 4.
+- Phần 2 (cột kết quả trong Excel, kết quả chờ, chạy hàng loạt, "Lưu và chạy") làm ở mục ngay trên.
 
 ## Đã xong (2026-11-26): chia việc theo module
 

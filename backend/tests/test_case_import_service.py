@@ -190,7 +190,7 @@ def test_screen_deleted_between_preview_and_import(env: Env) -> None:
     assert env.appends() == []
 
 
-def test_duplicate_title_warns_not_blocks(env: Env) -> None:
+def test_existing_title_without_status_is_skipped_not_duplicated(env: Env) -> None:
     existing = TestCaseContent(
         title="Đăng nhập đúng",
         steps=[TestStep(action="Bấm", expected="")],
@@ -203,11 +203,11 @@ def test_duplicate_title_warns_not_blocks(env: Env) -> None:
 
     preview = env.service.preview_import(LEAD, data)
     assert preview.errors == []
-    assert [w.message for w in preview.warnings] == ["Màn hình Đăng nhập đã có case cùng tiêu đề"]
+    assert preview.summary.skipped == 1 and preview.summary.created == 0
 
     outcome = env.service.import_cases(LEAD, data)
-    assert len(outcome.created) == 1
-    assert len(env.test_cases.list_all()) == 2
+    assert outcome.created == []
+    assert len(env.test_cases.list_all()) == 1
 
 
 def _import_calls(count: int) -> int:
@@ -225,7 +225,9 @@ def test_import_call_count_constant() -> None:
 
 
 def test_assignment_status_refreshed_once_per_screen(env: Env) -> None:
-    env.service.import_cases(LEAD, make_xlsx([row("A1", "SC-0001"), row("A2", "SC-0001")]))
+    env.service.import_cases(
+        LEAD, make_xlsx([row("A1", "SC-0001"), row("A2", "SC-0001", title="Case 2")])
+    )
 
     (assignment,) = env.assignments.list_all()
     assert assignment.status == AssignmentStatus.WRITING
@@ -349,7 +351,7 @@ def test_check_import_none_allows_every_screen() -> None:
     assert check_import(result, existing=[], allowed_screen_ids=None).errors == []
 
 
-def test_check_import_ignores_archived_and_deprecated_duplicates(env: Env) -> None:
+def test_check_import_archived_and_deprecated_match_existing_and_are_skipped(env: Env) -> None:
     created = env.service.import_cases(LEAD, make_xlsx([row("A1", "SC-0001", title="X")]))
     (case,) = created.created
     archived = case.model_copy(update={"status": TestCaseStatus.ARCHIVED})
@@ -358,5 +360,6 @@ def test_check_import_ignores_archived_and_deprecated_duplicates(env: Env) -> No
 
     checked = check_import(result, existing=[archived, deprecated], allowed_screen_ids={"SC-0001"})
 
-    assert checked.warnings == []
     assert checked.errors == []
+    assert checked.summary.skipped == 1 and checked.summary.created == 0
+    assert checked.cases[0].existing_id == case.id

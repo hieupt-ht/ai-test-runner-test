@@ -113,6 +113,16 @@ Case nhập vào có đặc điểm: test tay (Manual), trạng thái **Nháp**,
 
 - Khi QA Lead/Admin nhập, mỗi tester được giao màn hình có case mới nhận một thông báo "Có N case mới cần chạy ở: ...". Tester tự nhập thì không có thông báo.
 - Tester mở case và dùng khung **Chạy test tay**: tick từng bước, chọn **Pass** hoặc **Fail**, ghi lý do nếu lỗi, rồi gửi kết quả.
-- Chọn **Fail** thì **bắt buộc** có ít nhất một ảnh hoặc video bằng chứng. Chưa có thì nút Gửi bị mờ.
+- Chọn **Fail** thì cần mô tả lỗi; ảnh hoặc video bằng chứng **không bắt buộc** (app chỉ nhắc nên thêm).
 - Tester **không sửa được** case do người khác viết (QA Lead, Admin hay tester khác), chỉ chạy được. Trang case sẽ ghi "Case do người khác viết, cần sửa hãy báo người viết hoặc QA Lead". Tester chỉ sửa được case do chính mình tạo.
 - Trạng thái việc của màn hình tính trên mọi case chưa ngừng dùng của màn hình đó, ai tạo cũng tính. Trạng thái "Đang viết" nay hiển thị là **"Đang làm"**.
+
+## 10. Kết quả test trong file Excel (không bắt buộc)
+
+File có thể có thêm 4 cột cuối: **Kết quả sau test**, **Trạng thái** (Pass / Fail / Blocked, nhận cả Đạt / Không đạt / Bị chặn) **Bước lỗi** (số bước, chỉ khi Fail) và **Link bằng chứng** (không bắt buộc: dán link Google Drive bắt đầu bằng `https://`, nhớ chia sẻ cho người cần xem; mỗi case một link, nhiều file thì dán link thư mục). File 16 đến 20 cột đều nhập được; file mẫu tải về có đủ 20 cột.
+
+- Nhập file **không chạy case**. Kết quả trong file được giữ làm "kết quả chờ"; case hiện nhãn **Chờ chạy: Fail** (hoặc Pass/Blocked) ở danh sách.
+- Fail và Blocked bắt buộc ghi **Kết quả sau test**. Ô Trạng thái trống thì chỉ tạo case, kết quả ghi thừa bị bỏ qua (có cảnh báo).
+- Nhập lại file có case **đã có** (cùng màn hình, cùng tiêu đề): không tạo thêm, không sửa nội dung, chỉ cập nhật kết quả chờ. Case đang Chờ duyệt, Đã duyệt, Lưu trữ, Ngừng dùng hoặc chạy Tự động mà có Trạng thái thì báo lỗi dòng đó.
+- Chạy: ở trang Test case, tick nhiều case rồi bấm **Chạy N case** (bộ lọc "Sẵn sàng chạy" và "Thiếu kết quả" giúp tìm). Bảng chạy điền sẵn kết quả chờ; Pass bấm là lưu, Fail/Blocked ghi Kết quả sau test rồi bấm Lưu, hoặc **Lưu tất cả** trong một lần. Cả lần gửi là một Run. Môi trường bắt buộc.
+- Tạo case trên web: nút **Lưu và chạy** tạo case rồi ghi kết quả luôn.

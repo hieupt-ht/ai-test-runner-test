@@ -21,7 +21,9 @@ class Notifier:
 
     def member_added(self, *, email: str, project_id: str, project_name: str) -> None:
         self._send(
-            email, type="member_added", title=f"Bạn được thêm vào dự án {project_name}",
+            email,
+            type="member_added",
+            title=f"Bạn được thêm vào dự án {project_name}",
             link=f"/projects/{project_id}",
         )
 
@@ -29,7 +31,9 @@ class Notifier:
         self, *, email: str, project_id: str, screen_id: str, screen_name: str
     ) -> None:
         self._send(
-            email, type="screen_assigned", title=f"Bạn được giao màn hình {screen_name}",
+            email,
+            type="screen_assigned",
+            title=f"Bạn được giao màn hình {screen_name}",
             link=f"/projects/{project_id}/screens",
         )
 
@@ -37,21 +41,25 @@ class Notifier:
         self, *, email: str, project_id: str, module_id: str, module_name: str
     ) -> None:
         self._send(
-            email, type="module_assigned", title=f"Bạn được giao module {module_name}",
+            email,
+            type="module_assigned",
+            title=f"Bạn được giao module {module_name}",
             link=f"/projects/{project_id}/screens?module={module_id}",
         )
 
-    def case_returned(
-        self, *, email: str, project_id: str, case_id: str, comment: str
-    ) -> None:
+    def case_returned(self, *, email: str, project_id: str, case_id: str, comment: str) -> None:
         self._send(
-            email, type="case_returned", title=f"Case {case_id} bị trả lại: {comment}",
+            email,
+            type="case_returned",
+            title=f"Case {case_id} bị trả lại: {comment}",
             link=f"/projects/{project_id}/test-cases/{case_id}",
         )
 
     def case_approved(self, *, email: str, project_id: str, case_id: str) -> None:
         self._send(
-            email, type="case_approved", title=f"Case {case_id} đã được duyệt",
+            email,
+            type="case_approved",
+            title=f"Case {case_id} đã được duyệt",
             link=f"/projects/{project_id}/test-cases/{case_id}",
         )
 
@@ -69,7 +77,8 @@ class Notifier:
     ) -> None:
         for email in dict.fromkeys(emails):
             self._send(
-                email, type="results_recorded",
+                email,
+                type="results_recorded",
                 title=f"Lần chạy {run_id} đã xong: {failed}/{total} case FAIL",
                 link=f"/projects/{project_id}/results",
             )

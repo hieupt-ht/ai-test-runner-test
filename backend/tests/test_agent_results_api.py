@@ -95,8 +95,13 @@ def test_agent_result_succeeds_when_notification_fails(
 
 @pytest.mark.parametrize("result_status", ["PASS", "FAIL"])
 def test_agent_result_notifies_leads_and_failed_case_creator(
-    app: FastAPI, client: TestClient, client_as_admin: TestClient,
-    an: TestClient, lead: TestClient, project: Project, result_status: str,
+    app: FastAPI,
+    client: TestClient,
+    client_as_admin: TestClient,
+    an: TestClient,
+    lead: TestClient,
+    project: Project,
+    result_status: str,
 ) -> None:
     app.state.settings.agent_api_token = "test-token"
     approve_case(an, lead, project)
@@ -204,14 +209,16 @@ def test_result_comment_is_updated_and_issue_state_follows_pass_fail(
         response = client.post(
             path(project),
             json={
-                "results": [{
-                    **RESULT,
-                    "test_case_id": case["id"],
-                    "status": result_status,
-                    "reason": "email=secret@example.com; password=supersecret",
-                    "evidence": "javascript:alert(1)",
-                    "failed_step": 1 if result_status == "FAIL" else None,
-                }]
+                "results": [
+                    {
+                        **RESULT,
+                        "test_case_id": case["id"],
+                        "status": result_status,
+                        "reason": "email=secret@example.com; password=supersecret",
+                        "evidence": "javascript:alert(1)",
+                        "failed_step": 1 if result_status == "FAIL" else None,
+                    }
+                ]
             },
             headers={"Authorization": "Bearer test-token"},
         )
@@ -436,8 +443,12 @@ def post_results(
 
 
 def test_old_string_evidence_still_accepted(
-    app: FastAPI, client: TestClient, an: TestClient, lead: TestClient,
-    project: Project, gateway: FakeSheetsGateway,
+    app: FastAPI,
+    client: TestClient,
+    an: TestClient,
+    lead: TestClient,
+    project: Project,
+    gateway: FakeSheetsGateway,
 ) -> None:
     approve_case(an, lead, project)
     response = post_results(
@@ -449,8 +460,12 @@ def test_old_string_evidence_still_accepted(
 
 
 def test_old_string_evidence_not_https_is_dropped(
-    app: FastAPI, client: TestClient, an: TestClient, lead: TestClient,
-    project: Project, gateway: FakeSheetsGateway,
+    app: FastAPI,
+    client: TestClient,
+    an: TestClient,
+    lead: TestClient,
+    project: Project,
+    gateway: FakeSheetsGateway,
 ) -> None:
     approve_case(an, lead, project)
     post_results(app, client, project, [{**RESULT, "evidence": "javascript:alert(1)"}])
@@ -458,28 +473,36 @@ def test_old_string_evidence_not_https_is_dropped(
 
 
 def test_new_evidence_and_steps_stored(
-    app: FastAPI, client: TestClient, an: TestClient, lead: TestClient,
-    project: Project, gateway: FakeSheetsGateway,
+    app: FastAPI,
+    client: TestClient,
+    an: TestClient,
+    lead: TestClient,
+    project: Project,
+    gateway: FakeSheetsGateway,
 ) -> None:
     app.state.services.cloud_name = "mine"
     approve_case(an, lead, project)
     response = post_results(
-        app, client, project,
-        [{
-            **RESULT,
-            "evidence": {
-                "video": media("mine", "v", "video"),
-                "screenshots": [media("mine", "s1")],
-            },
-            "step_results": [
-                {"step_no": 1, "status": "PASS", "actual": "ok"},
-                {"step_no": 2, "status": "FAIL", "screenshot": media("mine", "s2")},
-            ],
-            "actual_result": "Thấy lỗi",
-            "environment": "Pixel 7 / Android 14",
-            "executed_by": "codex-windows",
-            "case_version": 3,
-        }],
+        app,
+        client,
+        project,
+        [
+            {
+                **RESULT,
+                "evidence": {
+                    "video": media("mine", "v", "video"),
+                    "screenshots": [media("mine", "s1")],
+                },
+                "step_results": [
+                    {"step_no": 1, "status": "PASS", "actual": "ok"},
+                    {"step_no": 2, "status": "FAIL", "screenshot": media("mine", "s2")},
+                ],
+                "actual_result": "Thấy lỗi",
+                "environment": "Pixel 7 / Android 14",
+                "executed_by": "codex-windows",
+                "case_version": 3,
+            }
+        ],
     )
     assert response.status_code == 200
     row = stored_results(project, gateway)[0]
@@ -492,13 +515,19 @@ def test_new_evidence_and_steps_stored(
 
 
 def test_foreign_cloud_rejected_and_no_run_created(
-    app: FastAPI, client: TestClient, an: TestClient, lead: TestClient,
-    project: Project, gateway: FakeSheetsGateway,
+    app: FastAPI,
+    client: TestClient,
+    an: TestClient,
+    lead: TestClient,
+    project: Project,
+    gateway: FakeSheetsGateway,
 ) -> None:
     app.state.services.cloud_name = "mine"
     approve_case(an, lead, project)
     response = post_results(
-        app, client, project,
+        app,
+        client,
+        project,
         [{**RESULT, "evidence": {"screenshots": [media("other")]}}],
     )
     assert response.status_code == 422
@@ -507,8 +536,12 @@ def test_foreign_cloud_rejected_and_no_run_created(
 
 
 def test_dev_owner_snapshot_from_screen(
-    app: FastAPI, client: TestClient, an: TestClient, lead: TestClient,
-    project: Project, gateway: FakeSheetsGateway,
+    app: FastAPI,
+    client: TestClient,
+    an: TestClient,
+    lead: TestClient,
+    project: Project,
+    gateway: FakeSheetsGateway,
 ) -> None:
     approve_case(an, lead, project)
     screens = app.state.services
@@ -520,8 +553,12 @@ def test_dev_owner_snapshot_from_screen(
 
 
 def test_build_version_saved_on_run(
-    app: FastAPI, client: TestClient, an: TestClient, lead: TestClient,
-    project: Project, gateway: FakeSheetsGateway,
+    app: FastAPI,
+    client: TestClient,
+    an: TestClient,
+    lead: TestClient,
+    project: Project,
+    gateway: FakeSheetsGateway,
 ) -> None:
     approve_case(an, lead, project)
     post_results(app, client, project, [RESULT], build_version="1.4.2")
@@ -531,8 +568,12 @@ def test_build_version_saved_on_run(
 
 
 def test_sixth_run_prunes_oldest_evidence_and_deletes_files(
-    app: FastAPI, client: TestClient, an: TestClient, lead: TestClient,
-    project: Project, gateway: FakeSheetsGateway,
+    app: FastAPI,
+    client: TestClient,
+    an: TestClient,
+    lead: TestClient,
+    project: Project,
+    gateway: FakeSheetsGateway,
 ) -> None:
     app.state.services.cloud_name = "mine"
     deleted: list[str] = []
@@ -545,7 +586,9 @@ def test_sixth_run_prunes_oldest_evidence_and_deletes_files(
     approve_case(an, lead, project)
     for n in range(1, 7):
         post_results(
-            app, client, project,
+            app,
+            client,
+            project,
             [{**RESULT, "evidence": {"screenshots": [media("mine", f"s{n}")]}}],
         )
     rows = stored_results(project, gateway)

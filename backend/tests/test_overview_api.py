@@ -65,9 +65,7 @@ def test_qa_overview_counts_pending_cases_and_finds_result_across_projects(
     members: ProjectMemberRepository,
     gateway: FakeSheetsGateway,
 ) -> None:
-    first = make_project(
-        projects, members, gateway, name="Dự án A", member_emails=("lead@x.com",)
-    )
+    first = make_project(projects, members, gateway, name="Dự án A", member_emails=("lead@x.com",))
     second = make_project(
         projects,
         members,
@@ -77,9 +75,7 @@ def test_qa_overview_counts_pending_cases_and_finds_result_across_projects(
         member_emails=("lead@x.com",),
     )
     _add_case(app, first, title="Case nháp", status=TestCaseStatus.DRAFT)
-    pending_id = _add_case(
-        app, second, title="Case đang chờ QA", status=TestCaseStatus.IN_REVIEW
-    )
+    pending_id = _add_case(app, second, title="Case đang chờ QA", status=TestCaseStatus.IN_REVIEW)
     _add_result(app, second, pending_id)
     lead = client_for(app, users, "lead@x.com", Role.QA_LEAD)
 

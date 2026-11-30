@@ -92,9 +92,7 @@ def test_body_has_project_and_endpoint_for_agent_to_report_result() -> None:
         app_base_url="http://localhost:3000/",
     ).body
     assert "Mã dự án: `PRJ-0001`" in body
-    assert (
-        "Endpoint: `http://localhost:3000/api/agent/projects/PRJ-0001/results`" in body
-    )
+    assert "Endpoint: `http://localhost:3000/api/agent/projects/PRJ-0001/results`" in body
     assert "AGENT_API_TOKEN" in body
 
 

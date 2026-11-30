@@ -9,7 +9,9 @@ VIDEO_URL = "https://res.cloudinary.com/c/video/upload/v1/ai-test-runner/P/guide
 def test_video_frames() -> None:
     video = Media(kind="video", url=VIDEO_URL, public_id="x")
     urls = video_frame_urls(video)
-    assert urls[0] == "https://res.cloudinary.com/c/video/upload/so_1/v1/ai-test-runner/P/guide/x.jpg"
+    assert (
+        urls[0] == "https://res.cloudinary.com/c/video/upload/so_1/v1/ai-test-runner/P/guide/x.jpg"
+    )
     assert len(urls) == len(FRAME_SECONDS) == 6
 
 

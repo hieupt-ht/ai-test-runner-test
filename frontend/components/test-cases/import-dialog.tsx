@@ -54,6 +54,8 @@ function sortByRow(issues: Issue[]): Issue[] {
   return [...issues].sort((a, b) => (a.row ?? 0) - (b.row ?? 0))
 }
 
+const EMPTY_SUMMARY = { created: 0, updated_pending: 0, skipped: 0 }
+
 // Giá trị ô chọn: "" là chưa chọn, "none" là không theo module (như cũ), còn lại là mã module
 const NO_MODULE = "none"
 
@@ -106,7 +108,7 @@ export function ImportDialog({ projectId, open, onOpenChange }: Props) {
     } catch (error) {
       if (pick !== latestPick.current) return
       const issues = issuesFromError(error)
-      if (issues) setResult({ cases: [], errors: issues, warnings: [], new_screens: [] })
+      if (issues) setResult({ cases: [], errors: issues, warnings: [], new_screens: [], summary: EMPTY_SUMMARY })
       else setMessage(error instanceof Error ? error.message : String(error))
     }
   }
@@ -135,8 +137,12 @@ export function ImportDialog({ projectId, open, onOpenChange }: Props) {
     setMessage(null)
     const pick = latestPick.current // đổi module/file trong lúc chờ thì bỏ kết quả lượt này
     try {
-      const created = await importCases.mutateAsync({ file, moduleId })
-      toast.success(t("success", { count: created.created.length }))
+      const done = await importCases.mutateAsync({ file, moduleId })
+      const updated = done.updated?.length ?? 0
+      if (done.created.length === 0 && updated === 0) toast.success(t("nothingNew"))
+      else if (updated > 0)
+        toast.success(t("successWithResults", { count: done.created.length, updated }))
+      else toast.success(t("success", { count: done.created.length }))
       handleOpenChange(false)
     } catch (error) {
       if (pick !== latestPick.current) return
@@ -146,6 +152,7 @@ export function ImportDialog({ projectId, open, onOpenChange }: Props) {
           errors: issues,
           warnings: [],
           new_screens: result?.new_screens ?? [],
+          summary: result?.summary ?? EMPTY_SUMMARY,
         })
       else setMessage(error instanceof Error ? error.message : String(error))
     }
@@ -158,6 +165,8 @@ export function ImportDialog({ projectId, open, onOpenChange }: Props) {
   // Màn hình sắp tạo mới chưa có mã, nên đếm theo tên
   const screenCount = new Set(cases.map((item) => item.screen_id || item.screen_name)).size
   const newScreens = result?.new_screens ?? []
+  const counts = result?.summary
+  const hasExisting = (counts?.updated_pending ?? 0) + (counts?.skipped ?? 0) > 0
 
   // QA thấy mọi module; tester chỉ thấy module mình đang làm
   const isTester = user?.role === "TESTER"
@@ -272,6 +281,16 @@ export function ImportDialog({ projectId, open, onOpenChange }: Props) {
                 {t("summary", { cases: cases.length, steps, screens: screenCount })}
               </p>
               {/* Giới hạn chiều cao để không cuộn cả trang ở màn hình nhỏ */}
+              {hasExisting && counts && (
+                <p className="text-sm">
+                  {t("existingSummary", {
+                    cases: cases.length,
+                    created: counts.created,
+                    updated: counts.updated_pending,
+                    skipped: counts.skipped,
+                  })}
+                </p>
+              )}
               <div className="max-h-[50vh] overflow-auto rounded-lg border">
                 <Table>
                   <TableHeader>
@@ -280,6 +299,7 @@ export function ImportDialog({ projectId, open, onOpenChange }: Props) {
                       <TableHead>{t("colScreen")}</TableHead>
                       <TableHead>{t("colTitle")}</TableHead>
                       <TableHead>{t("colSteps")}</TableHead>
+                      <TableHead>{t("colStatus")}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -291,6 +311,9 @@ export function ImportDialog({ projectId, open, onOpenChange }: Props) {
                         </TableCell>
                         <TableCell>{item.title}</TableCell>
                         <TableCell>{item.step_count}</TableCell>
+                        <TableCell className="text-xs">
+                          {item.pending ? t(`status.${item.pending.status}`) : "—"}
+                        </TableCell>
                       </TableRow>
                     ))}
                   </TableBody>

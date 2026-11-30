@@ -67,7 +67,11 @@ def shot(tmp_path: Path) -> Path:
 def test_upload_signs_then_posts_file_and_returns_media(shot: Path) -> None:
     seen: list[httpx.Request] = []
     media = upload(
-        shot, project_id="PRJ-0001", note="Bước 2", base_url="http://app/", token="t",
+        shot,
+        project_id="PRJ-0001",
+        note="Bước 2",
+        base_url="http://app/",
+        token="t",
         http=make_http(seen),
     )
     sign, post = seen
@@ -95,7 +99,11 @@ def test_video_extension_means_video_kind(tmp_path: Path) -> None:
 def test_unauthorized_error_never_contains_token(shot: Path) -> None:
     with pytest.raises(UploadError) as error:
         upload(
-            shot, project_id="P", note="", base_url="http://app", token="SECRET-TOKEN",
+            shot,
+            project_id="P",
+            note="",
+            base_url="http://app",
+            token="SECRET-TOKEN",
             http=make_http([], sign_status=401),
         )
     assert "SECRET-TOKEN" not in str(error.value)
@@ -125,7 +133,11 @@ def test_main_prints_one_json_line(
 def test_drive_project_uploads_multipart_to_app_without_signing(shot: Path) -> None:
     seen: list[httpx.Request] = []
     media = upload(
-        shot, project_id="PRJ-0001", note="Bước 2", base_url="http://app/", token="t",
+        shot,
+        project_id="PRJ-0001",
+        note="Bước 2",
+        base_url="http://app/",
+        token="t",
         http=make_http(seen, storage="drive"),
     )
     (post,) = seen
@@ -146,7 +158,11 @@ def test_drive_project_uploads_multipart_to_app_without_signing(shot: Path) -> N
 def test_drive_errors_are_vietnamese_and_hide_token(shot: Path, status: int, text: str) -> None:
     with pytest.raises(UploadError) as error:
         upload(
-            shot, project_id="P", note="", base_url="http://app", token="SECRET-TOKEN",
+            shot,
+            project_id="P",
+            note="",
+            base_url="http://app",
+            token="SECRET-TOKEN",
             http=make_http([], storage="drive", upload_status=status),
         )
     assert text in str(error.value) and "SECRET-TOKEN" not in str(error.value)

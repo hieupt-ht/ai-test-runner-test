@@ -18,10 +18,12 @@ def test_column_letter(index: int, letter: str) -> None:
 
 
 def test_reads_by_column_name_when_columns_reordered() -> None:
-    table, _ = make_table([
-        ["role", "email", "extra", "name", "active", "created_at"],
-        ["ADMIN", "a@x.com", "?", "An", "TRUE", CREATED],
-    ])
+    table, _ = make_table(
+        [
+            ["role", "email", "extra", "name", "active", "created_at"],
+            ["ADMIN", "a@x.com", "?", "An", "TRUE", CREATED],
+        ]
+    )
 
     assert table.read_all() == [
         {"email": "a@x.com", "name": "An", "role": "ADMIN", "active": "TRUE", "created_at": CREATED}
@@ -29,12 +31,14 @@ def test_reads_by_column_name_when_columns_reordered() -> None:
 
 
 def test_pads_short_rows_and_skips_blank_rows() -> None:
-    table, _ = make_table([
-        COLUMNS,
-        ["b@x.com", "Bình"],
-        [],
-        ["c@x.com", "Chi", "TESTER", "TRUE", CREATED],
-    ])
+    table, _ = make_table(
+        [
+            COLUMNS,
+            ["b@x.com", "Bình"],
+            [],
+            ["c@x.com", "Chi", "TESTER", "TRUE", CREATED],
+        ]
+    )
 
     records = table.read_all()
 
@@ -50,11 +54,13 @@ def test_missing_column_raises_clear_error() -> None:
 
 
 def test_find_row_number_reads_only_that_column() -> None:
-    table, gateway = make_table([
-        ["name", "email", "role", "active", "created_at"],
-        ["An", "a@x.com", "ADMIN", "TRUE", CREATED],
-        ["Bình", "b@x.com", "TESTER", "TRUE", CREATED],
-    ])
+    table, gateway = make_table(
+        [
+            ["name", "email", "role", "active", "created_at"],
+            ["An", "a@x.com", "ADMIN", "TRUE", CREATED],
+            ["Bình", "b@x.com", "TESTER", "TRUE", CREATED],
+        ]
+    )
 
     assert table.find_row_number("email", "b@x.com") == 3
     assert table.find_row_number("email", "khong-co@x.com") is None
@@ -70,23 +76,39 @@ def test_read_row_returns_record() -> None:
 def test_append_writes_in_sheet_column_order() -> None:
     table, gateway = make_table([["role", "email", "extra", "name", "active", "created_at"]])
 
-    table.append({"email": "a@x.com", "name": "An", "role": "ADMIN", "active": "TRUE",
-                  "created_at": CREATED})
+    table.append(
+        {"email": "a@x.com", "name": "An", "role": "ADMIN", "active": "TRUE", "created_at": CREATED}
+    )
 
     assert gateway.data["sys"]["Users"][1] == ["ADMIN", "a@x.com", "", "An", "TRUE", CREATED]
 
 
 def test_update_writes_values_in_sheet_column_order_and_keeps_unknown_columns() -> None:
-    table, gateway = make_table([
-        ["role", "email", "extra", "name", "active", "created_at"],
-        ["ADMIN", "a@x.com", "giữ nguyên", "An", "TRUE", CREATED],
-    ])
+    table, gateway = make_table(
+        [
+            ["role", "email", "extra", "name", "active", "created_at"],
+            ["ADMIN", "a@x.com", "giữ nguyên", "An", "TRUE", CREATED],
+        ]
+    )
 
-    table.update(2, {"email": "a@x.com", "name": "An Nguyễn", "role": "QA_LEAD",
-                     "active": "FALSE", "created_at": CREATED})
+    table.update(
+        2,
+        {
+            "email": "a@x.com",
+            "name": "An Nguyễn",
+            "role": "QA_LEAD",
+            "active": "FALSE",
+            "created_at": CREATED,
+        },
+    )
 
     assert gateway.data["sys"]["Users"][1] == [
-        "QA_LEAD", "a@x.com", "giữ nguyên", "An Nguyễn", "FALSE", CREATED
+        "QA_LEAD",
+        "a@x.com",
+        "giữ nguyên",
+        "An Nguyễn",
+        "FALSE",
+        CREATED,
     ]
 
 
@@ -123,11 +145,13 @@ def test_read_all_takes_header_from_the_same_read_as_the_data() -> None:
 
 
 def test_find_record_returns_row_number_and_record_with_fewer_reads() -> None:
-    table, gateway = make_table([
-        COLUMNS,
-        ["a@x.com", "An", "ADMIN", "TRUE", CREATED],
-        ["b@x.com", "Bình", "TESTER", "TRUE", CREATED],
-    ])
+    table, gateway = make_table(
+        [
+            COLUMNS,
+            ["a@x.com", "An", "ADMIN", "TRUE", CREATED],
+            ["b@x.com", "Bình", "TESTER", "TRUE", CREATED],
+        ]
+    )
 
     found = table.find_record("email", "b@x.com")
 
@@ -145,10 +169,12 @@ def test_find_record_returns_none_when_missing() -> None:
 
 
 def test_update_found_writes_without_rereading_header_or_row() -> None:
-    table, gateway = make_table([
-        ["role", "email", "extra", "name", "active", "created_at"],
-        ["TESTER", "a@x.com", "giữ nguyên", "An", "TRUE", CREATED],
-    ])
+    table, gateway = make_table(
+        [
+            ["role", "email", "extra", "name", "active", "created_at"],
+            ["TESTER", "a@x.com", "giữ nguyên", "An", "TRUE", CREATED],
+        ]
+    )
     found = table.find_record("email", "a@x.com")
     assert found is not None
     gateway.calls.clear()
@@ -158,7 +184,12 @@ def test_update_found_writes_without_rereading_header_or_row() -> None:
     # Chỉ ghi, không đọc lại tiêu đề hay dòng; cột lạ "extra" vẫn giữ nguyên.
     assert gateway.calls == ["update:Users!2"]
     assert gateway.data["sys"]["Users"][1] == [
-        "TESTER", "a@x.com", "giữ nguyên", "An Nguyễn", "TRUE", CREATED
+        "TESTER",
+        "a@x.com",
+        "giữ nguyên",
+        "An Nguyễn",
+        "TRUE",
+        CREATED,
     ]
 
 
@@ -175,11 +206,13 @@ def test_ensure_columns_appends_missing_at_end_and_keeps_unknown() -> None:
 
 
 def test_update_many_reads_once_writes_once_and_keeps_unknown_columns() -> None:
-    table, gateway = make_table([
-        ["role", "email", "extra", "name", "active", "created_at"],
-        ["TESTER", "a@x.com", "giữ", "An", "TRUE", CREATED],
-        ["TESTER", "b@x.com", "giữ2", "Bình", "TRUE", CREATED],
-    ])
+    table, gateway = make_table(
+        [
+            ["role", "email", "extra", "name", "active", "created_at"],
+            ["TESTER", "a@x.com", "giữ", "An", "TRUE", CREATED],
+            ["TESTER", "b@x.com", "giữ2", "Bình", "TRUE", CREATED],
+        ]
+    )
     gateway.calls.clear()
 
     table.update_many([(2, {"name": "An mới"}), (3, {"name": "Bình mới"})])

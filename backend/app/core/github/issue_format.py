@@ -90,9 +90,7 @@ def render_issue(
     ]
     # Case test tay do người chạy, không cần hướng dẫn agent báo cáo
     if project_id and app_base_url and case.execution_mode == ExecutionMode.AUTOMATION:
-        endpoint = (
-            f"{app_base_url.rstrip('/')}/api/agent/projects/{project_id}/results"
-        )
+        endpoint = f"{app_base_url.rstrip('/')}/api/agent/projects/{project_id}/results"
         lines.extend(
             [
                 "",

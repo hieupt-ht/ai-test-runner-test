@@ -25,9 +25,7 @@ def test_list_returns_only_my_notifications(
     assert response.json()["unread"] == 1
 
 
-def test_mark_read_updates_unread(
-    client_as_tester: TestClient, redis: fakeredis.FakeRedis
-) -> None:
+def test_mark_read_updates_unread(client_as_tester: TestClient, redis: fakeredis.FakeRedis) -> None:
     store = NotificationStore(redis)
     store.add("tester@x.com", type="member", title="Mời", link="/projects/a")
     notification_id = store.list("tester@x.com")[0].id

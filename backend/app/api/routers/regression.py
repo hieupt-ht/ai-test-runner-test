@@ -89,9 +89,7 @@ def create_regression_run(
         and case.execution_mode == ExecutionMode.AUTOMATION  # case test tay do tester tự chạy
     ]
     if not case_ids:
-        raise HTTPException(
-            status.HTTP_400_BAD_REQUEST, "Không có case regression nào đã duyệt"
-        )
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Không có case regression nào đã duyệt")
     try:
         run = scope.runs.create_regression(
             triggered_by=user.email,

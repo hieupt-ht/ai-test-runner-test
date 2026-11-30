@@ -127,9 +127,7 @@ class AgentSignRequest(BaseModel):
     kind: MediaKind
 
 
-@router.post(
-    "/media/sign", response_model=SignedUpload, dependencies=[Depends(_check_token)]
-)
+@router.post("/media/sign", response_model=SignedUpload, dependencies=[Depends(_check_token)])
 def sign_agent_upload(project_id: str, body: AgentSignRequest, request: Request) -> SignedUpload:
     """Codex xin chữ ký để đẩy ảnh/video bằng chứng thẳng lên Cloudinary (thư mục `evidence`)."""
     services, project = _open_project(project_id, request)

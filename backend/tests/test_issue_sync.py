@@ -36,10 +36,7 @@ def test_approved_case_without_issue_creates_one_with_labels() -> None:
     issue, body = github.issues["org/web"][0]
     assert issue.labels == ["test-case", "tc:TC-000123", "status:APPROVED", "platform: web"]
     assert "Mã dự án: `PRJ-0001`" in body
-    assert (
-        "Endpoint: `https://runner.example.com/api/agent/projects/PRJ-0001/results`"
-        in body
-    )
+    assert "Endpoint: `https://runner.example.com/api/agent/projects/PRJ-0001/results`" in body
 
 
 def test_draft_case_without_issue_is_skipped() -> None:

@@ -120,9 +120,9 @@ def test_manual_edit_never_requests_rerun(env: Env) -> None:  # noqa: F811
     service = service_with(env, review=False, sink=sink, has_results=True)
     case = service.create(TESTER_A, screen_id="SC-0001", content=content())
     tested = service.mark_tested(TESTER_A, case.id, version=1)
-    changed = content().model_copy(update={"steps": [content().steps[0].model_copy(
-        update={"action": "Bước mới"}
-    )]})
+    changed = content().model_copy(
+        update={"steps": [content().steps[0].model_copy(update={"action": "Bước mới"})]}
+    )
 
     saved = service.update_content(TESTER_A, case.id, version=tested.version, content=changed)
 
@@ -134,9 +134,7 @@ def test_deprecate_allowed_from_tested_for_manual(env: Env) -> None:  # noqa: F8
     case = make_manual(env)
     tested = env.service.mark_tested(TESTER_A, case.id, version=1)
 
-    saved = env.service.transition(
-        TESTER_A, case.id, CaseAction.DEPRECATE, version=tested.version
-    )
+    saved = env.service.transition(TESTER_A, case.id, CaseAction.DEPRECATE, version=tested.version)
 
     assert saved.status == TestCaseStatus.DEPRECATED
 

@@ -40,6 +40,8 @@ _SHEET_ERRORS = (ImportWriteError, SheetAccessDeniedError, MissingColumnsError, 
 
 class ImportCreated(BaseModel):
     created: list[str]
+    updated: list[str] = []  # case đã có, vừa ghi kết quả chờ
+    skipped: int = 0  # case đã có, bỏ qua vì dòng không có Trạng thái
 
 
 class ImportRejected(BaseModel):
@@ -142,6 +144,10 @@ def import_cases(
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, SHEET_BUSY) from None
     if outcome.errors:
         return _rejected(outcome.errors)
-    if not outcome.created:  # file hợp lệ nhưng không có case nào: không trả 201 rỗng
+    if not outcome.created and not outcome.updated and not outcome.skipped:
         return _rejected([_EMPTY_FILE])
-    return ImportCreated(created=[case.id for case in outcome.created])
+    return ImportCreated(
+        created=[case.id for case in outcome.created],
+        updated=[case.id for case in outcome.updated],
+        skipped=outcome.skipped,
+    )

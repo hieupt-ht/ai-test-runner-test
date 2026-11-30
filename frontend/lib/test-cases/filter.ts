@@ -1,3 +1,4 @@
+import { isMissingResult, isReadyToRun } from "@/lib/test-cases/batch-run"
 import type { ExecutionMode, Priority, Severity, TestCase, TestCaseStatus } from "@/lib/api/types"
 
 export type CaseFilters = {
@@ -7,6 +8,8 @@ export type CaseFilters = {
   priority?: Priority
   createdBy?: string
   executionMode?: ExecutionMode
+  /** Lọc nhanh theo kết quả chờ: sẵn sàng chạy / thiếu kết quả. */
+  readiness?: "ready" | "missing"
   query: string
 }
 
@@ -33,6 +36,8 @@ export function filterTestCases(cases: TestCase[], filters: CaseFilters): TestCa
     if (filters.priority && testCase.priority !== filters.priority) return false
     if (filters.executionMode && testCase.execution_mode !== filters.executionMode) return false
     if (filters.createdBy && testCase.created_by !== filters.createdBy) return false
+    if (filters.readiness === "ready" && !isReadyToRun(testCase)) return false
+    if (filters.readiness === "missing" && !isMissingResult(testCase)) return false
     if (query) {
       const haystack = normalizeForSearch(`${testCase.id} ${testCase.title}`)
       if (!haystack.includes(query)) return false

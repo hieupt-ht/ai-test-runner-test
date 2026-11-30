@@ -99,6 +99,72 @@ describe("Hộp thoại nhập test case từ Excel", () => {
     expect(document.querySelector('input[type="file"]')).not.toBeDisabled()
   })
 
+  it("có case đã có thì hiện dòng tóm tắt mới / cập nhật / bỏ qua", async () => {
+    const base = okResult()
+    mocks.preview.mockResolvedValue({
+      ...base,
+      cases: base.cases.slice(0, 3),
+      summary: { created: 1, updated_pending: 1, skipped: 1 },
+    })
+    renderDialog()
+    await pickFile()
+    expect(
+      await screen.findByText("3 case: 1 mới, 1 đã có (chỉ cập nhật kết quả chờ), 1 đã có (bỏ qua)"),
+    ).toBeInTheDocument()
+  })
+
+  it("không có case đã có thì không hiện dòng tóm tắt cập nhật", async () => {
+    mocks.preview.mockResolvedValue({ ...okResult(), summary: { created: 12, updated_pending: 0, skipped: 0 } })
+    renderDialog()
+    await pickFile()
+    await screen.findByText("Xem trước: 12 case · 41 bước · 3 màn hình")
+    expect(screen.queryByText(/chỉ cập nhật kết quả chờ/)).not.toBeInTheDocument()
+  })
+
+  it("bảng xem trước có cột Trạng thái hiện kết quả trong file", async () => {
+    const base = okResult()
+    const [first, second] = base.cases
+    mocks.preview.mockResolvedValue({
+      ...base,
+      cases: [
+        { ...first, pending: { status: "FAIL", actual_result: "Lỗi 500", failed_step: 2 } },
+        { ...second, pending: null },
+      ],
+    })
+    renderDialog()
+    await pickFile()
+    expect(await screen.findByRole("columnheader", { name: "Trạng thái" })).toBeInTheDocument()
+    expect(screen.getByText("Fail")).toBeInTheDocument()
+    expect(screen.getByText("—")).toBeInTheDocument()
+  })
+
+  it("nhập xong có cập nhật kết quả chờ thì báo cả hai số", async () => {
+    mocks.preview.mockResolvedValue(okResult())
+    mocks.importCases.mockResolvedValue({ created: ["TC-000001"], updated: ["TC-000002", "TC-000003"], skipped: 0 })
+    renderDialog()
+    await pickFile()
+    fireEvent.click(await screen.findByRole("button", { name: "Nhập 12 case" }))
+    await waitFor(() =>
+      expect(mocks.toastSuccess).toHaveBeenCalledWith("Đã nhập 1 case, cập nhật kết quả chờ cho 2 case"),
+    )
+  })
+
+  it("file chỉ có case đã có (bỏ qua hết) vẫn nhập được và báo không có gì mới", async () => {
+    const base = okResult()
+    mocks.preview.mockResolvedValue({
+      ...base,
+      cases: base.cases.slice(0, 1),
+      summary: { created: 0, updated_pending: 0, skipped: 1 },
+    })
+    mocks.importCases.mockResolvedValue({ created: [], updated: [], skipped: 1 })
+    renderDialog()
+    await pickFile()
+    fireEvent.click(await screen.findByRole("button", { name: "Nhập 1 case" }))
+    await waitFor(() =>
+      expect(mocks.toastSuccess).toHaveBeenCalledWith("Không có case mới hoặc kết quả mới để nhập"),
+    )
+  })
+
   it("chọn file thì xem trước và hiện tóm tắt cùng bảng", async () => {
     mocks.preview.mockResolvedValue(okResult())
     renderDialog()

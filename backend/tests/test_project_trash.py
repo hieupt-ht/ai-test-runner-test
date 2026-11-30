@@ -67,9 +67,7 @@ def test_admin_deletes_archived_project(
     members: ProjectMemberRepository,
     gateway: FakeSheetsGateway,
 ) -> None:
-    project = make_project(
-        projects, members, gateway, member_emails=("lead@x.com",), archived=True
-    )
+    project = make_project(projects, members, gateway, member_emails=("lead@x.com",), archived=True)
 
     assert _delete(client_as_admin, project.id, "Dự án A") == 204
 
@@ -98,9 +96,7 @@ def test_delete_with_wrong_name_is_422(
     members: ProjectMemberRepository,
     gateway: FakeSheetsGateway,
 ) -> None:
-    project = make_project(
-        projects, members, gateway, member_emails=("lead@x.com",), archived=True
-    )
+    project = make_project(projects, members, gateway, member_emails=("lead@x.com",), archived=True)
 
     assert _delete(client_as_admin, project.id, "Dự án B") == 422
 
@@ -125,9 +121,7 @@ def test_delete_requires_admin(
     members: ProjectMemberRepository,
     gateway: FakeSheetsGateway,
 ) -> None:
-    project = make_project(
-        projects, members, gateway, member_emails=("lead@x.com",), archived=True
-    )
+    project = make_project(projects, members, gateway, member_emails=("lead@x.com",), archived=True)
     lead = client_for(app, users, "lead@x.com", Role.QA_LEAD)
 
     assert _delete(lead, project.id, "Dự án A") == 403

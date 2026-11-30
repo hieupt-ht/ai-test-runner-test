@@ -16,9 +16,7 @@ def make_media(url: str = MINE) -> Media:
     return Media(kind="image", url=url, public_id="a")
 
 
-@pytest.mark.parametrize(
-    "url", ["http://res.cloudinary.com/c/a.png", "https://evil.com/a.png"]
-)
+@pytest.mark.parametrize("url", ["http://res.cloudinary.com/c/a.png", "https://evil.com/a.png"])
 def test_media_rejects_non_cloudinary_and_http(url: str) -> None:
     with pytest.raises(ValidationError):
         make_media(url)

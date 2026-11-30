@@ -30,9 +30,7 @@ class SheetsGateway(Protocol):
         self, spreadsheet_id: str, tab: str, row_number: int, values: list[str]
     ) -> None: ...
 
-    def update_rows(
-        self, spreadsheet_id: str, tab: str, rows: dict[int, list[str]]
-    ) -> None:
+    def update_rows(self, spreadsheet_id: str, tab: str, rows: dict[int, list[str]]) -> None:
         """Ghi nhiều dòng (số dòng -> giá trị cả dòng) bằng đúng một lời gọi Google."""
         ...
 
@@ -108,41 +106,47 @@ class GoogleSheetsGateway:
 
     def get_values(self, spreadsheet_id: str, a1_range: str) -> list[list[str]]:
         response = _call(
-            lambda: self._spreadsheets()
-            .values()
-            .get(spreadsheetId=spreadsheet_id, range=a1_range)
-            .execute()
+            lambda: (
+                self._spreadsheets()
+                .values()
+                .get(spreadsheetId=spreadsheet_id, range=a1_range)
+                .execute()
+            )
         )
         values: list[list[str]] = response.get("values", [])
         return values
 
     def append_rows(self, spreadsheet_id: str, tab: str, rows: list[list[str]]) -> None:
         _call(
-            lambda: self._spreadsheets()
-            .values()
-            .append(
-                spreadsheetId=spreadsheet_id,
-                range=f"{tab}!A1",
-                valueInputOption="RAW",
-                # OVERWRITE: ghi vào ô trống ngay sau bảng, không chèn dòng mới,
-                # nên các dòng có sẵn không bị đẩy xuống.
-                insertDataOption="OVERWRITE",
-                body={"values": rows},
+            lambda: (
+                self._spreadsheets()
+                .values()
+                .append(
+                    spreadsheetId=spreadsheet_id,
+                    range=f"{tab}!A1",
+                    valueInputOption="RAW",
+                    # OVERWRITE: ghi vào ô trống ngay sau bảng, không chèn dòng mới,
+                    # nên các dòng có sẵn không bị đẩy xuống.
+                    insertDataOption="OVERWRITE",
+                    body={"values": rows},
+                )
+                .execute()
             )
-            .execute()
         )
 
     def update_row(self, spreadsheet_id: str, tab: str, row_number: int, values: list[str]) -> None:
         _call(
-            lambda: self._spreadsheets()
-            .values()
-            .update(
-                spreadsheetId=spreadsheet_id,
-                range=f"{tab}!A{row_number}",
-                valueInputOption="RAW",
-                body={"values": [values]},
+            lambda: (
+                self._spreadsheets()
+                .values()
+                .update(
+                    spreadsheetId=spreadsheet_id,
+                    range=f"{tab}!A{row_number}",
+                    valueInputOption="RAW",
+                    body={"values": [values]},
+                )
+                .execute()
             )
-            .execute()
         )
 
     def update_rows(self, spreadsheet_id: str, tab: str, rows: dict[int, list[str]]) -> None:
@@ -153,56 +157,64 @@ class GoogleSheetsGateway:
             for row_number, values in rows.items()
         ]
         _call(
-            lambda: self._spreadsheets()
-            .values()
-            .batchUpdate(
-                spreadsheetId=spreadsheet_id,
-                body={"valueInputOption": "RAW", "data": data},
+            lambda: (
+                self._spreadsheets()
+                .values()
+                .batchUpdate(
+                    spreadsheetId=spreadsheet_id,
+                    body={"valueInputOption": "RAW", "data": data},
+                )
+                .execute()
             )
-            .execute()
         )
 
     def list_tabs(self, spreadsheet_id: str) -> list[str]:
         response = _call(
-            lambda: self._spreadsheets()
-            .get(spreadsheetId=spreadsheet_id, fields="sheets.properties.title")
-            .execute()
+            lambda: (
+                self._spreadsheets()
+                .get(spreadsheetId=spreadsheet_id, fields="sheets.properties.title")
+                .execute()
+            )
         )
         return [sheet["properties"]["title"] for sheet in response.get("sheets", [])]
 
     def add_tab(self, spreadsheet_id: str, tab: str, header: list[str]) -> None:
         _call(
-            lambda: self._spreadsheets()
-            .batchUpdate(
-                spreadsheetId=spreadsheet_id,
-                body={"requests": [{"addSheet": {"properties": {"title": tab}}}]},
+            lambda: (
+                self._spreadsheets()
+                .batchUpdate(
+                    spreadsheetId=spreadsheet_id,
+                    body={"requests": [{"addSheet": {"properties": {"title": tab}}}]},
+                )
+                .execute()
             )
-            .execute()
         )
         self.update_row(spreadsheet_id, tab, 1, header)
 
     def delete_row(self, spreadsheet_id: str, tab: str, row_number: int) -> None:
         sheet_id = self._sheet_id(spreadsheet_id, tab)
         _call(
-            lambda: self._spreadsheets()
-            .batchUpdate(
-                spreadsheetId=spreadsheet_id,
-                body={
-                    "requests": [
-                        {
-                            "deleteDimension": {
-                                "range": {
-                                    "sheetId": sheet_id,
-                                    "dimension": "ROWS",
-                                    "startIndex": row_number - 1,  # Google đếm từ 0
-                                    "endIndex": row_number,
+            lambda: (
+                self._spreadsheets()
+                .batchUpdate(
+                    spreadsheetId=spreadsheet_id,
+                    body={
+                        "requests": [
+                            {
+                                "deleteDimension": {
+                                    "range": {
+                                        "sheetId": sheet_id,
+                                        "dimension": "ROWS",
+                                        "startIndex": row_number - 1,  # Google đếm từ 0
+                                        "endIndex": row_number,
+                                    }
                                 }
                             }
-                        }
-                    ]
-                },
+                        ]
+                    },
+                )
+                .execute()
             )
-            .execute()
         )
 
     def delete_rows(self, spreadsheet_id: str, tab: str, row_numbers: list[int]) -> None:
@@ -224,17 +236,21 @@ class GoogleSheetsGateway:
             for row_number in sorted(set(row_numbers), reverse=True)
         ]
         _call(
-            lambda: self._spreadsheets()
-            .batchUpdate(spreadsheetId=spreadsheet_id, body={"requests": requests})
-            .execute()
+            lambda: (
+                self._spreadsheets()
+                .batchUpdate(spreadsheetId=spreadsheet_id, body={"requests": requests})
+                .execute()
+            )
         )
 
     def _sheet_id(self, spreadsheet_id: str, tab: str) -> int:
         """Số hiệu nội bộ của tab (khác với tên tab), cần cho thao tác xoá dòng."""
         response = _call(
-            lambda: self._spreadsheets()
-            .get(spreadsheetId=spreadsheet_id, fields="sheets.properties")
-            .execute()
+            lambda: (
+                self._spreadsheets()
+                .get(spreadsheetId=spreadsheet_id, fields="sheets.properties")
+                .execute()
+            )
         )
         for sheet in response.get("sheets", []):
             if sheet["properties"]["title"] == tab:

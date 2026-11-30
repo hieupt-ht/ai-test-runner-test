@@ -24,26 +24,50 @@ def media(name: str, kind: str = "image") -> Media:
 
 def make_case() -> TestCase:
     return TestCase(
-        id="TC-1", screen_id="S", title="t", precondition="", test_data="",
+        id="TC-1",
+        screen_id="S",
+        title="t",
+        precondition="",
+        test_data="",
         steps=[TestStep(action=f"Bước {n}", expected="ok") for n in (1, 2, 3)],
-        expected_result="ok", severity=Severity.HIGH, priority=Priority.P1,
-        status=TestCaseStatus.APPROVED, created_by="an@x.com", updated_by="an@x.com",
-        created_at=NOW, updated_at=NOW, version=2,
+        expected_result="ok",
+        severity=Severity.HIGH,
+        priority=Priority.P1,
+        status=TestCaseStatus.APPROVED,
+        created_by="an@x.com",
+        updated_by="an@x.com",
+        created_at=NOW,
+        updated_at=NOW,
+        version=2,
     )
 
 
 def make_run() -> Run:
     return Run(
-        id="RUN-0001", triggered_by="codex", scope=RunScope(), branch="main", commit_sha="",
-        status=RunStatus.COMPLETED, started_at=NOW, finished_at=NOW, total=1, passed=0,
-        failed=1, tokens_used=0,
+        id="RUN-0001",
+        triggered_by="codex",
+        scope=RunScope(),
+        branch="main",
+        commit_sha="",
+        status=RunStatus.COMPLETED,
+        started_at=NOW,
+        finished_at=NOW,
+        total=1,
+        passed=0,
+        failed=1,
+        tokens_used=0,
     )
 
 
 def make_result(status: ResultStatus = ResultStatus.FAIL, **changes: object) -> Result:
     data: dict[str, object] = {
-        "id": "RUN-0001-TC-1", "run_id": "RUN-0001", "test_case_id": "TC-1", "status": status,
-        "reason": "Lỗi", "failed_step": 2, "created_at": NOW,
+        "id": "RUN-0001-TC-1",
+        "run_id": "RUN-0001",
+        "test_case_id": "TC-1",
+        "status": status,
+        "reason": "Lỗi",
+        "failed_step": 2,
+        "created_at": NOW,
     }
     data.update(changes)
     return Result.model_validate(data)
@@ -64,7 +88,9 @@ def test_step_table_has_pass_fail_skipped_in_order() -> None:
     body = fail_comment(make_result(step_results=steps))
     rows = [line for line in body.splitlines() if line[:4] in ("| 1 ", "| 2 ", "| 3 ")]
     assert [("✅" in r, "❌" in r, "–" in r) for r in rows] == [
-        (True, False, False), (False, True, False), (False, False, True),
+        (True, False, False),
+        (False, True, False),
+        (False, False, True),
     ]
     assert "Thực tế" in body and "Hiện lỗi" in body
 
@@ -117,7 +143,10 @@ def test_pass_comment_has_table_and_extras_when_steps_known() -> None:
 
 def test_pass_comment_without_steps_is_unchanged_shape() -> None:
     body = format_pass_comment(
-        make_run(), make_result(ResultStatus.PASS), make_case(), app_url="http://app",
+        make_run(),
+        make_result(ResultStatus.PASS),
+        make_case(),
+        app_url="http://app",
         project_id="PRJ-1",
     )
     assert "| Bước |" not in body
@@ -134,8 +163,13 @@ def seeded_github() -> FakeGitHub:
 
 def sync(github: FakeGitHub, result: Result) -> None:
     sync_result_issue(
-        github, repo="org/web", project_id="PRJ-1", app_url="http://app",
-        run=make_run(), result=result, case=make_case(),
+        github,
+        repo="org/web",
+        project_id="PRJ-1",
+        app_url="http://app",
+        run=make_run(),
+        result=result,
+        case=make_case(),
     )
 
 
@@ -177,10 +211,7 @@ def test_assign_failure_adds_warning_and_still_updates_labels() -> None:
     sync(github, make_result(dev_owner="nguyenvana"))
 
     body = issue_comment(github)
-    assert (
-        "⚠️ Không gán được issue cho @nguyenvana, "
-        "hãy kiểm tra tên GitHub và quyền repo." in body
-    )
+    assert "⚠️ Không gán được issue cho @nguyenvana, hãy kiểm tra tên GitHub và quyền repo." in body
     assert "Giao cho @nguyenvana" not in body
     labels = github.issues["org/web"][0][0].labels
     assert "test: fail" in labels and "bug: cần sửa" in labels

@@ -9,6 +9,7 @@ from app.api.routers import (
     agent,
     assignments,
     auth,
+    batch_results,
     case_import,
     github,
     health,
@@ -51,7 +52,10 @@ def start_real_services(settings: Settings) -> Services | None:
     gateway = build_gateway(settings)
     services = build_services(settings, gateway)
     created_tabs = bootstrap_system_spreadsheet(
-        gateway, settings.system_spreadsheet_id, services.users, settings.bootstrap_admin_email,
+        gateway,
+        settings.system_spreadsheet_id,
+        services.users,
+        settings.bootstrap_admin_email,
         settings.bootstrap_admin_password,
     )
     if created_tabs:
@@ -86,6 +90,7 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
     app.include_router(media.router)
     app.include_router(case_import.router)  # trước test_cases: tránh /{case_id} bắt /import
     app.include_router(test_cases.router)
+    app.include_router(batch_results.router)
     app.include_router(manual_results.router)
     app.include_router(me.router)
     app.include_router(members.router)

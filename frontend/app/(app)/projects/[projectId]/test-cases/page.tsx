@@ -7,10 +7,12 @@ import { useFormatter, useTranslations } from "next-intl"
 import { Suspense, useMemo, useState } from "react"
 import { toast } from "sonner"
 
+import { BatchRunDialog } from "@/components/test-cases/batch-run-dialog"
 import { BulkApproveBar } from "@/components/test-cases/bulk-approve-bar"
 import { FiltersBar } from "@/components/test-cases/filters-bar"
 import { ImportDialog } from "@/components/test-cases/import-dialog"
 import { CaseStatusBadge } from "@/components/test-cases/status-badge"
+import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
@@ -21,6 +23,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { countReadiness, isRunnable, MAX_BATCH } from "@/lib/test-cases/batch-run"
 import { filterTestCases, paginate, type CaseFilters } from "@/lib/test-cases/filter"
 import { approvableIds, batchItems, toggleAll, toggleId } from "@/lib/test-cases/selection"
 import { useResults } from "@/lib/use-results"
@@ -62,6 +65,8 @@ function TestCaseList() {
   })
   const [page, setPage] = useState(1)
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
+  const [runSelected, setRunSelected] = useState<ReadonlySet<string>>(new Set()) // chọn để chạy hàng loạt
+  const [runOpen, setRunOpen] = useState(false)
 
   const cases = useMemo(() => casesQuery.data ?? [], [casesQuery.data])
   const screens = screensQuery.data ?? []
@@ -86,7 +91,17 @@ function TestCaseList() {
   const items = useMemo(() => batchItems(selected, cases), [selected, cases])
   const allApprovableSelected = approvable.length > 0 && approvable.every((id) => selected.has(id))
   const canReview = Boolean(project?.permissions.includes("REVIEW_TEST_CASE")) && !project?.archived
-  const columnCount = canReview ? 10 : 9
+  const canRun = Boolean(project?.permissions.includes("RUN_TEST_CASE")) && !project?.archived
+  const readiness = useMemo(() => countReadiness(cases), [cases])
+  // Ô chọn để chạy: mọi case chạy được trong bộ lọc hiện tại (mọi trang)
+  // Một request ghi tối đa MAX_BATCH case nên "chọn tất cả" chỉ lấy từng đó case đầu tiên
+  const runnableIds = useMemo(
+    () => filtered.filter(isRunnable).map((c) => c.id).slice(0, MAX_BATCH),
+    [filtered],
+  )
+  const allRunnableSelected =
+    runnableIds.length > 0 && runnableIds.every((id) => runSelected.has(id))
+  const columnCount = 9 + (canReview ? 1 : 0) + (canRun ? 1 : 0)
 
   const canCreate = Boolean(project?.permissions.includes("EDIT_TEST_CASE")) && !project?.archived
   // Nhập từ Excel cũng là tạo case. Luôn hiện cho người tạo được case: tester chưa có module/màn hình
@@ -171,6 +186,52 @@ function TestCaseList() {
 
       <ImportDialog projectId={projectId} open={importOpen} onOpenChange={setImportOpen} />
 
+      {canRun && (
+        <div className="flex flex-wrap items-center gap-2">
+          {(["ready", "missing"] as const).map((kind) => (
+            <Button
+              key={kind}
+              type="button"
+              size="sm"
+              variant={filters.readiness === kind ? "default" : "outline"}
+              onClick={() => {
+                setFilters({ ...filters, readiness: filters.readiness === kind ? undefined : kind })
+                setPage(1)
+              }}
+            >
+              {t(`readiness.${kind}`, { count: readiness[kind] })}
+            </Button>
+          ))}
+          {runSelected.size > 0 && (
+            <>
+              <span className="text-sm text-muted-foreground">
+                {t("run.selected", { count: runSelected.size })}
+              </span>
+              <Button type="button" size="sm" onClick={() => setRunOpen(true)}>
+                {t("run.action", { count: runSelected.size })}
+              </Button>
+              <Button type="button" size="sm" variant="ghost" onClick={() => setRunSelected(new Set())}>
+                {t("run.clear")}
+              </Button>
+            </>
+          )}
+        </div>
+      )}
+
+      {runOpen && (
+        <BatchRunDialog
+          projectId={projectId}
+          storage={project?.storage}
+          cases={cases.filter((testCase) => runSelected.has(testCase.id))}
+          open
+          onOpenChange={(next) => {
+            if (next) return
+            setRunOpen(false)
+            setRunSelected(new Set())
+          }}
+        />
+      )}
+
       {canReview && (
         <BulkApproveBar
           projectId={projectId}
@@ -194,6 +255,18 @@ function TestCaseList() {
                     checked={allApprovableSelected}
                     disabled={approvable.length === 0}
                     onChange={() => setSelected((current) => toggleAll(current, approvable))}
+                  />
+                </TableHead>
+              )}
+              {canRun && (
+                <TableHead className="w-8">
+                  <input
+                    type="checkbox"
+                    aria-label={t("run.selectAll")}
+                    title={t("run.selectAll")}
+                    checked={allRunnableSelected}
+                    disabled={runnableIds.length === 0}
+                    onChange={() => setRunSelected((current) => toggleAll(current, runnableIds))}
                   />
                 </TableHead>
               )}
@@ -238,6 +311,24 @@ function TestCaseList() {
                     )}
                   </TableCell>
                 )}
+                {canRun && (
+                  <TableCell>
+                    {isRunnable(testCase) && (
+                      <input
+                        type="checkbox"
+                        aria-label={t("run.selectCase", { id: testCase.id })}
+                        checked={runSelected.has(testCase.id)}
+                        onChange={() => {
+                          if (!runSelected.has(testCase.id) && runSelected.size >= MAX_BATCH) {
+                            toast.warning(t("run.limit", { max: MAX_BATCH }))
+                            return
+                          }
+                          setRunSelected((current) => toggleId(current, testCase.id))
+                        }}
+                      />
+                    )}
+                  </TableCell>
+                )}
                 <TableCell className="font-mono text-xs">
                   <Link
                     href={`/projects/${projectId}/test-cases/${testCase.id}`}
@@ -254,10 +345,26 @@ function TestCaseList() {
                 <TableCell>{testCase.priority}</TableCell>
                 <TableCell className="text-xs">{t(`executionMode.${testCase.execution_mode}`)}</TableCell>
                 <TableCell>
-                  <CaseStatusBadge
-                    status={testCase.status}
-                    lastResult={lastResults.get(testCase.id)}
-                  />
+                  <div className="flex flex-col items-start gap-1">
+                    <CaseStatusBadge
+                      status={testCase.status}
+                      lastResult={lastResults.get(testCase.id)}
+                    />
+                    {testCase.pending && (
+                      <Badge
+                        variant="outline"
+                        className={
+                          testCase.pending.status === "PASS"
+                            ? "border-transparent bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-200"
+                            : testCase.pending.status === "FAIL"
+                              ? "border-transparent bg-red-100 text-red-800 dark:bg-red-500/20 dark:text-red-200"
+                              : "border-transparent bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-200"
+                        }
+                      >
+                        {t("pendingBadge", { status: t(`pendingStatus.${testCase.pending.status}`) })}
+                      </Badge>
+                    )}
+                  </div>
                 </TableCell>
                 <TableCell className="text-xs">{testCase.created_by}</TableCell>
                 <TableCell className="text-xs text-muted-foreground">
