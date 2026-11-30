@@ -184,7 +184,7 @@ export function ImportDialog({ projectId, open, onOpenChange }: Props) {
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="sm:max-w-3xl">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-x-hidden overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>{t("title")}</DialogTitle>
           <DialogDescription>{t("description")}</DialogDescription>
@@ -291,7 +291,7 @@ export function ImportDialog({ projectId, open, onOpenChange }: Props) {
                   })}
                 </p>
               )}
-              <div className="max-h-[50vh] overflow-auto rounded-lg border">
+              <div className="max-h-[35vh] overflow-auto rounded-lg border">
                 <Table>
                   <TableHeader>
                     <TableRow>
