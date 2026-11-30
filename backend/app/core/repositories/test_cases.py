@@ -295,9 +295,11 @@ class TestCaseRepository:
             return []
         wanted = dict(items)
         with self.lock(), self._record_locks(list(wanted)):
-            numbered = self._table.read_rows_numbered()
+            snapshot = self._table.snapshot()
             found = {
-                record["id"]: (row, record) for row, record in numbered if record["id"] in wanted
+                record["id"]: (row, record)
+                for row, record in self._table.numbered(snapshot)
+                if record["id"] in wanted
             }
             missing = [case_id for case_id in wanted if case_id not in found]
             if missing:
@@ -306,7 +308,8 @@ class TestCaseRepository:
                 [
                     (found[case_id][0], _pending_record(pending))
                     for case_id, pending in wanted.items()
-                ]
+                ],
+                snapshot=snapshot,
             )
             self._after_write()
         return [
@@ -328,7 +331,8 @@ class TestCaseRepository:
             now = _now_like_sheet()
             updates: list[tuple[int, Record]] = []
             done: list[TestCase] = []
-            for row_number, record in self._table.read_rows_numbered():
+            snapshot = self._table.snapshot()
+            for row_number, record in self._table.numbered(snapshot):
                 if record["id"] not in wanted:
                     continue
                 version, tested = wanted[record["id"]]
@@ -350,7 +354,7 @@ class TestCaseRepository:
                     case = case.model_copy(update={"pending": None})
                     updates.append((row_number, _pending_record(None)))
                 done.append(case)
-            self._table.update_many(updates)
+            self._table.update_many(updates, snapshot=snapshot)
             if updates:
                 self._after_write()
         return done

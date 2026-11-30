@@ -37,11 +37,12 @@ class IdGenerator:
         key = f"next_{entity}_id"
         lock_key = f"lock:id:{self._project_id}:{entity}"
         with redis_lock(self._redis, lock_key, wait_seconds=self._lock_wait_seconds):
-            row_number = self._meta.find_row_number("key", key)
-            if row_number is None:
+            # Tab Meta rất nhỏ: đọc cả tab một lượt rồi ghi lại đúng một lượt.
+            found = self._meta.find_in_tab("key", key)
+            if found is None:
                 first = 1
                 self._meta.append({"key": key, "value": str(first + count)})
             else:
-                first = int(self._meta.read_row(row_number)["value"] or "1")
-                self._meta.update(row_number, {"key": key, "value": str(first + count)})
+                first = int(found.record["value"] or "1")
+                self._meta.update_found(found, {"key": key, "value": str(first + count)})
         return [f"{prefix}-{number:0{digits}d}" for number in range(first, first + count)]

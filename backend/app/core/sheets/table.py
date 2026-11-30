@@ -1,16 +1,30 @@
 """Đọc/ghi một tab của Google Sheet theo TÊN CỘT (hàng 1), không theo vị trí cột.
 
 Nhờ vậy, người khác đổi thứ tự cột hay thêm cột lạ vào Sheet thì code vẫn đúng.
-Hàng tiêu đề được đọc lại ở mỗi thao tác (không nhớ lâu dài), để nếu ai đó đổi cột
-trong lúc app đang chạy thì code vẫn đọc/ghi đúng chỗ. Khi đã đọc cả tab thì lấy luôn hàng
-đầu làm tiêu đề, khỏi tốn thêm một lượt gọi Google.
+Hàng tiêu đề chỉ được nhớ NGẮN HẠN (HEADER_TTL_SECONDS giây) để mỗi lần ghi khỏi tốn thêm một
+lượt gọi Google. Hết hạn là đọc lại, nên nếu ai đó đổi thứ tự cột thì code tự theo kịp sau
+tối đa chừng đó giây. Khi đã đọc cả tab thì lấy luôn hàng đầu làm tiêu đề (và làm mới bộ nhớ).
 """
 
+import time
+import weakref
 from dataclasses import dataclass
 
 from app.core.sheets.gateway import SheetsGateway
 
 Record = dict[str, str]
+
+HEADER_TTL_SECONDS = 30.0
+
+# Tiêu đề đã đọc, theo từng gateway rồi theo (spreadsheet, tab): (giờ đọc, tiêu đề).
+# Gắn theo gateway để mỗi gateway giả trong test có bộ nhớ riêng.
+_HEADERS: "weakref.WeakKeyDictionary[object, dict[tuple[str, str], tuple[float, list[str]]]]" = (
+    weakref.WeakKeyDictionary()
+)
+
+
+def _now() -> float:
+    return time.monotonic()
 
 
 class MissingColumnsError(Exception):
@@ -46,6 +60,14 @@ class FoundRecord:
     cells: list[str]
 
 
+@dataclass(frozen=True)
+class TabSnapshot:
+    """Cả tab vừa đọc (hàng đầu là tiêu đề), để ghi lại mà không phải đọc thêm lần nữa."""
+
+    header: list[str]
+    rows: list[list[str]]
+
+
 class SheetTable:
     def __init__(
         self, gateway: SheetsGateway, spreadsheet_id: str, tab: str, columns: list[str]
@@ -62,10 +84,24 @@ class SheetTable:
             raise MissingColumnsError(f"Tab '{self._tab}' thiếu cột: {', '.join(missing)}")
         return header
 
+    def _header_store(self) -> dict[tuple[str, str], tuple[float, list[str]]]:
+        return _HEADERS.setdefault(self._gateway, {})
+
+    def _remember_header(self, header: list[str]) -> None:
+        self._header_store()[(self._spreadsheet_id, self._tab)] = (_now(), header)
+
+    def _forget_header(self) -> None:
+        self._header_store().pop((self._spreadsheet_id, self._tab), None)
+
     def _read_header(self) -> list[str]:
-        """Đọc riêng hàng tiêu đề (một lượt đọc nhỏ)."""
+        """Tiêu đề của tab: dùng bản nhớ nếu còn mới, không thì đọc một lượt nhỏ."""
+        cached = self._header_store().get((self._spreadsheet_id, self._tab))
+        if cached is not None and _now() - cached[0] < HEADER_TTL_SECONDS:
+            return list(cached[1])
         rows = self._gateway.get_values(self._spreadsheet_id, f"{self._tab}!1:1")
-        return self._check_header(rows[0] if rows else [])
+        header = self._check_header(rows[0] if rows else [])  # thiếu cột thì báo lỗi, không nhớ
+        self._remember_header(header)
+        return list(header)
 
     def check_columns(self) -> None:
         """Báo MissingColumnsError nếu tab thiếu cột cần dùng."""
@@ -76,6 +112,7 @@ class SheetTable:
 
         Cột lạ do người dùng tự thêm được giữ nguyên. Tốn 1 lượt đọc và tối đa 1 lượt ghi.
         """
+        self._forget_header()
         rows = self._gateway.get_values(self._spreadsheet_id, f"{self._tab}!1:1")
         header = rows[0] if rows else []
         added = [column for column in self._columns if column not in header]
@@ -97,7 +134,23 @@ class SheetTable:
         """Đọc cả tab một lần: hàng đầu là tiêu đề, phần còn lại là dữ liệu."""
         rows = self._gateway.get_values(self._spreadsheet_id, self._tab)
         header = self._check_header(rows[0] if rows else [])
+        self._remember_header(header)
         return header, rows[1:]
+
+    def snapshot(self) -> TabSnapshot:
+        """Đọc cả tab một lượt. Chỉ ghi lại bằng `update_many(snapshot=...)` khi còn giữ khoá."""
+        rows = self._gateway.get_values(self._spreadsheet_id, self._tab)
+        header = self._check_header(rows[0] if rows else [])
+        self._remember_header(header)
+        return TabSnapshot(header, rows)
+
+    def numbered(self, snapshot: TabSnapshot) -> list[tuple[int, Record]]:
+        """Như read_rows_numbered nhưng từ một snapshot đã đọc."""
+        return [
+            (row_number, self._to_record(row, snapshot.header))
+            for row_number, row in enumerate(snapshot.rows[1:], start=2)
+            if any(cell != "" for cell in row)
+        ]
 
     def read_all(self) -> list[Record]:
         header, data_rows = self._read_tab()
@@ -128,6 +181,18 @@ class SheetTable:
             is_header = row_number == 1
             if not is_header and cell and cell[0] == value:
                 return row_number
+        return None
+
+    def find_in_tab(self, column: str, value: str) -> FoundRecord | None:
+        """Như find_record nhưng đọc CẢ TAB một lượt (hợp với tab nhỏ như Meta).
+
+        Tốn đúng 1 lượt đọc (find_record tốn 2), rồi đưa kết quả cho `update_found`.
+        """
+        header, data_rows = self._read_tab()
+        for row_number, row in enumerate(data_rows, start=2):
+            cells = _fit(row, len(header))
+            if cells[header.index(column)] == value:
+                return FoundRecord(row_number, self._to_record(cells, header), header, cells)
         return None
 
     def find_record(self, column: str, value: str) -> FoundRecord | None:
@@ -172,15 +237,19 @@ class SheetTable:
         """
         self._write_row(found.row_number, found.header, found.cells, record)
 
-    def update_many(self, items: list[tuple[int, Record]]) -> None:
+    def update_many(
+        self, items: list[tuple[int, Record]], *, snapshot: TabSnapshot | None = None
+    ) -> None:
         """Ghi nhiều dòng: một lượt đọc cả tab và một lượt ghi (danh sách rỗng thì không làm gì).
 
         Số dòng phải lấy từ `read_rows_numbered` ngay trước đó, trong cùng một khoá của tab.
+        Đã có `snapshot` (đọc trong cùng khoá) thì dùng luôn, khỏi đọc lại: chỉ tốn một lượt ghi.
         """
         if not items:
             return
-        rows = self._gateway.get_values(self._spreadsheet_id, self._tab)
-        header = self._check_header(rows[0] if rows else [])
+        if snapshot is None:
+            snapshot = self.snapshot()
+        rows, header = snapshot.rows, snapshot.header
         new_rows: dict[int, list[str]] = {}
         for row_number, record in items:
             current = _fit(rows[row_number - 1] if row_number <= len(rows) else [], len(header))
