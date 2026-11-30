@@ -91,3 +91,13 @@ def test_next_ids_call_count_is_constant() -> None:
     many_ids_calls = len(gateway.calls) - before
 
     assert many_ids_calls == one_id_calls
+
+
+def test_next_id_costs_one_read_and_one_write() -> None:
+    ids, gateway = make_generator()
+    ids.next_id("screen", "SC")  # tạo sẵn dòng đếm
+
+    gateway.calls.clear()
+    ids.next_id("screen", "SC")
+
+    assert gateway.calls == ["Meta", "update:Meta!2"]

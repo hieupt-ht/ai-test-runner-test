@@ -166,7 +166,7 @@ def test_screen_list_is_cached_and_cleared_on_write(
     assert len(repo().list_all()) == 2
 
 
-def test_assignment_update_needs_only_four_sheet_calls(
+def test_assignment_update_needs_only_three_sheet_calls(
     gateway: FakeSheetsGateway, redis: fakeredis.FakeRedis, project: Project
 ) -> None:
     repo = AssignmentRepository(gateway, project.spreadsheet_id, redis, project.id)
@@ -176,5 +176,5 @@ def test_assignment_update_needs_only_four_sheet_calls(
 
     repo.update(created)
 
-    # tiêu đề, cột id, đúng dòng, rồi ghi: không đọc lại tiêu đề và dòng thêm lần nữa
-    assert len(gateway.calls) == 4
+    # cột id, đúng dòng, rồi ghi: tiêu đề đã được nhớ, không đọc lại dòng thêm lần nữa
+    assert len(gateway.calls) == 3

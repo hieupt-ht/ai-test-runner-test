@@ -1,16 +1,30 @@
 """Đọc/ghi một tab của Google Sheet theo TÊN CỘT (hàng 1), không theo vị trí cột.
 
 Nhờ vậy, người khác đổi thứ tự cột hay thêm cột lạ vào Sheet thì code vẫn đúng.
-Hàng tiêu đề được đọc lại ở mỗi thao tác (không nhớ lâu dài), để nếu ai đó đổi cột
-trong lúc app đang chạy thì code vẫn đọc/ghi đúng chỗ. Khi đã đọc cả tab thì lấy luôn hàng
-đầu làm tiêu đề, khỏi tốn thêm một lượt gọi Google.
+Hàng tiêu đề chỉ được nhớ NGẮN HẠN (HEADER_TTL_SECONDS giây) để mỗi lần ghi khỏi tốn thêm một
+lượt gọi Google. Hết hạn là đọc lại, nên nếu ai đó đổi thứ tự cột thì code tự theo kịp sau
+tối đa chừng đó giây. Khi đã đọc cả tab thì lấy luôn hàng đầu làm tiêu đề (và làm mới bộ nhớ).
 """
 
+import time
+import weakref
 from dataclasses import dataclass
 
 from app.core.sheets.gateway import SheetsGateway
 
 Record = dict[str, str]
+
+HEADER_TTL_SECONDS = 30.0
+
+# Tiêu đề đã đọc, theo từng gateway rồi theo (spreadsheet, tab): (giờ đọc, tiêu đề).
+# Gắn theo gateway để mỗi gateway giả trong test có bộ nhớ riêng.
+_HEADERS: "weakref.WeakKeyDictionary[object, dict[tuple[str, str], tuple[float, list[str]]]]" = (
+    weakref.WeakKeyDictionary()
+)
+
+
+def _now() -> float:
+    return time.monotonic()
 
 
 class MissingColumnsError(Exception):
@@ -62,10 +76,24 @@ class SheetTable:
             raise MissingColumnsError(f"Tab '{self._tab}' thiếu cột: {', '.join(missing)}")
         return header
 
+    def _header_store(self) -> dict[tuple[str, str], tuple[float, list[str]]]:
+        return _HEADERS.setdefault(self._gateway, {})
+
+    def _remember_header(self, header: list[str]) -> None:
+        self._header_store()[(self._spreadsheet_id, self._tab)] = (_now(), header)
+
+    def _forget_header(self) -> None:
+        self._header_store().pop((self._spreadsheet_id, self._tab), None)
+
     def _read_header(self) -> list[str]:
-        """Đọc riêng hàng tiêu đề (một lượt đọc nhỏ)."""
+        """Tiêu đề của tab: dùng bản nhớ nếu còn mới, không thì đọc một lượt nhỏ."""
+        cached = self._header_store().get((self._spreadsheet_id, self._tab))
+        if cached is not None and _now() - cached[0] < HEADER_TTL_SECONDS:
+            return list(cached[1])
         rows = self._gateway.get_values(self._spreadsheet_id, f"{self._tab}!1:1")
-        return self._check_header(rows[0] if rows else [])
+        header = self._check_header(rows[0] if rows else [])  # thiếu cột thì báo lỗi, không nhớ
+        self._remember_header(header)
+        return list(header)
 
     def check_columns(self) -> None:
         """Báo MissingColumnsError nếu tab thiếu cột cần dùng."""
@@ -76,6 +104,7 @@ class SheetTable:
 
         Cột lạ do người dùng tự thêm được giữ nguyên. Tốn 1 lượt đọc và tối đa 1 lượt ghi.
         """
+        self._forget_header()
         rows = self._gateway.get_values(self._spreadsheet_id, f"{self._tab}!1:1")
         header = rows[0] if rows else []
         added = [column for column in self._columns if column not in header]
@@ -97,6 +126,7 @@ class SheetTable:
         """Đọc cả tab một lần: hàng đầu là tiêu đề, phần còn lại là dữ liệu."""
         rows = self._gateway.get_values(self._spreadsheet_id, self._tab)
         header = self._check_header(rows[0] if rows else [])
+        self._remember_header(header)
         return header, rows[1:]
 
     def read_all(self) -> list[Record]:
@@ -128,6 +158,18 @@ class SheetTable:
             is_header = row_number == 1
             if not is_header and cell and cell[0] == value:
                 return row_number
+        return None
+
+    def find_in_tab(self, column: str, value: str) -> FoundRecord | None:
+        """Như find_record nhưng đọc CẢ TAB một lượt (hợp với tab nhỏ như Meta).
+
+        Tốn đúng 1 lượt đọc (find_record tốn 2), rồi đưa kết quả cho `update_found`.
+        """
+        header, data_rows = self._read_tab()
+        for row_number, row in enumerate(data_rows, start=2):
+            cells = _fit(row, len(header))
+            if cells[header.index(column)] == value:
+                return FoundRecord(row_number, self._to_record(cells, header), header, cells)
         return None
 
     def find_record(self, column: str, value: str) -> FoundRecord | None:
