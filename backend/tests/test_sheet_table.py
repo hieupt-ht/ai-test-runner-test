@@ -246,3 +246,34 @@ def test_find_in_tab_reads_once_and_update_found_writes_once() -> None:
     assert found.row_number == 3
     assert found.record["name"] == "Bình"
     assert table.find_in_tab("email", "zzz@x.com") is None
+
+
+def test_update_many_with_snapshot_does_not_reread_tab() -> None:
+    table, gateway = make_table(
+        [COLUMNS, ["a@x.com", "An", "TESTER", "TRUE", CREATED], ["b@x.com", "Bình", "", "", ""]]
+    )
+    snapshot = table.snapshot()
+    gateway.calls.clear()
+
+    table.update_many(
+        [
+            (
+                3,
+                {
+                    "email": "b@x.com",
+                    "name": "Bình mới",
+                    "role": "QA",
+                    "active": "",
+                    "created_at": "",
+                },
+            )
+        ],
+        snapshot=snapshot,
+    )
+
+    assert gateway.calls == ["update_rows:Users"]
+    assert gateway.data["sys"]["Users"][2][1] == "Bình mới"
+    assert [(n, r["email"]) for n, r in table.numbered(snapshot)] == [
+        (2, "a@x.com"),
+        (3, "b@x.com"),
+    ]

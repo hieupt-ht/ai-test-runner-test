@@ -60,6 +60,14 @@ class FoundRecord:
     cells: list[str]
 
 
+@dataclass(frozen=True)
+class TabSnapshot:
+    """Cả tab vừa đọc (hàng đầu là tiêu đề), để ghi lại mà không phải đọc thêm lần nữa."""
+
+    header: list[str]
+    rows: list[list[str]]
+
+
 class SheetTable:
     def __init__(
         self, gateway: SheetsGateway, spreadsheet_id: str, tab: str, columns: list[str]
@@ -128,6 +136,21 @@ class SheetTable:
         header = self._check_header(rows[0] if rows else [])
         self._remember_header(header)
         return header, rows[1:]
+
+    def snapshot(self) -> TabSnapshot:
+        """Đọc cả tab một lượt. Chỉ ghi lại bằng `update_many(snapshot=...)` khi còn giữ khoá."""
+        rows = self._gateway.get_values(self._spreadsheet_id, self._tab)
+        header = self._check_header(rows[0] if rows else [])
+        self._remember_header(header)
+        return TabSnapshot(header, rows)
+
+    def numbered(self, snapshot: TabSnapshot) -> list[tuple[int, Record]]:
+        """Như read_rows_numbered nhưng từ một snapshot đã đọc."""
+        return [
+            (row_number, self._to_record(row, snapshot.header))
+            for row_number, row in enumerate(snapshot.rows[1:], start=2)
+            if any(cell != "" for cell in row)
+        ]
 
     def read_all(self) -> list[Record]:
         header, data_rows = self._read_tab()
@@ -214,15 +237,19 @@ class SheetTable:
         """
         self._write_row(found.row_number, found.header, found.cells, record)
 
-    def update_many(self, items: list[tuple[int, Record]]) -> None:
+    def update_many(
+        self, items: list[tuple[int, Record]], *, snapshot: TabSnapshot | None = None
+    ) -> None:
         """Ghi nhiều dòng: một lượt đọc cả tab và một lượt ghi (danh sách rỗng thì không làm gì).
 
         Số dòng phải lấy từ `read_rows_numbered` ngay trước đó, trong cùng một khoá của tab.
+        Đã có `snapshot` (đọc trong cùng khoá) thì dùng luôn, khỏi đọc lại: chỉ tốn một lượt ghi.
         """
         if not items:
             return
-        rows = self._gateway.get_values(self._spreadsheet_id, self._tab)
-        header = self._check_header(rows[0] if rows else [])
+        if snapshot is None:
+            snapshot = self.snapshot()
+        rows, header = snapshot.rows, snapshot.header
         new_rows: dict[int, list[str]] = {}
         for row_number, record in items:
             current = _fit(rows[row_number - 1] if row_number <= len(rows) else [], len(header))

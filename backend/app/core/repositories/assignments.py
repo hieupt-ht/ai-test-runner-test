@@ -152,7 +152,8 @@ class AssignmentRepository:
     def update(self, assignment: Assignment) -> Assignment:
         assignment = assignment.model_copy(update={"updated_at": utc_now()})
         with self.lock():
-            found = self._table.find_record("id", assignment.id)
+            # Tab Assignments nhỏ: đọc cả tab một lượt (find_record tốn hai lượt đọc)
+            found = self._table.find_in_tab("id", assignment.id)
             if found is None:
                 raise AssignmentNotFoundError(assignment.id)
             self._table.update_found(found, _to_record(assignment))

@@ -18,8 +18,8 @@ from tests.test_manual_results_api import (  # noqa: F401
 )
 
 # Trước khi tối ưu: lưu 1 kết quả = 22 lượt, chạy 10 case = 25 lượt (test đo trên Sheet mới tạo).
-SAVE_ONE_RESULT_BUDGET = 18
-BATCH_TEN_BUDGET = 19
+SAVE_ONE_RESULT_BUDGET = 17
+BATCH_TEN_BUDGET = 17
 
 
 def test_saving_one_result_stays_within_budget(
