@@ -92,13 +92,19 @@ def _to_record(case: TestCase) -> Record:
 
 
 def _pending_record(pending: PendingResult | None) -> Record:
-    """Ba ô kết quả chờ; None thì xoá trống cả ba."""
+    """Bốn ô kết quả chờ; None thì xoá trống cả bốn."""
     if pending is None:
-        return {"pending_status": "", "pending_actual": "", "pending_failed_step": ""}
+        return {
+            "pending_status": "",
+            "pending_actual": "",
+            "pending_failed_step": "",
+            "pending_evidence_url": "",
+        }
     return {
         "pending_status": pending.status,
         "pending_actual": pending.actual_result,
         "pending_failed_step": "" if pending.failed_step is None else str(pending.failed_step),
+        "pending_evidence_url": pending.evidence_url or "",
     }
 
 
@@ -111,6 +117,7 @@ def _pending_from(record: Record) -> PendingResult | None:
         status=status,
         actual_result=record["pending_actual"],
         failed_step=int(step) if step else None,
+        evidence_url=record["pending_evidence_url"].strip() or None,
     )
 
 
@@ -281,7 +288,7 @@ class TestCaseRepository:
         """Ghi kết quả chờ nhiều case một lượt. KHÔNG đổi version/updated_*.
 
         Giữ khoá tab rồi khoá từng bản ghi (cùng khoá với `save`, nên không ghi đè lẫn nhau),
-        đọc thẳng Sheet và chỉ đổi ba ô `pending_*` trong dòng vừa đọc.
+        đọc thẳng Sheet và chỉ đổi các ô `pending_*` trong dòng vừa đọc.
         Có mã không tồn tại thì báo `TestCaseNotFoundError` và không ghi gì.
         """
         if not items:

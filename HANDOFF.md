@@ -14,8 +14,8 @@ Kế hoạch thông báo và bảng kết quả ở `docs/superpowers/plans/2026
 
 Kế hoạch `docs/superpowers/plans/2026-11-27-import-results-part2.md` (8 task, tự làm một mạch), thiết kế mục 4 của `docs/superpowers/specs/2026-11-27-import-results-batch-run-design.md`. DECISIONS số 44.
 
-- **Excel:** thêm 3 cột tuỳ chọn "Kết quả sau test", "Trạng thái" (Pass/Fail/Blocked, nhận cả Đạt/Không đạt/Bị chặn), "Bước lỗi"; file 16–19 cột đều hợp lệ; file mẫu 19 cột. Cột thứ 17 sai tên giờ là lỗi (trước đây bị bỏ qua).
-- **Kết quả chờ:** 3 cột `pending_*` ở tab `TestCases`; nhập lại file chỉ cập nhật kết quả chờ cho case đã có (không tạo trùng, không đổi nội dung/version). Hai dòng cùng tiêu đề trong một file là lỗi.
+- **Excel:** thêm 3 cột tuỳ chọn "Kết quả sau test", "Trạng thái" (Pass/Fail/Blocked, nhận cả Đạt/Không đạt/Bị chặn), "Bước lỗi", "Link bằng chứng" (link https, vd. Google Drive; lưu thành `legacy_url` của kết quả); file 16–20 cột đều hợp lệ; file mẫu 20 cột. Cột thứ 17 sai tên giờ là lỗi (trước đây bị bỏ qua).
+- **Kết quả chờ:** 4 cột `pending_*` ở tab `TestCases`; nhập lại file chỉ cập nhật kết quả chờ cho case đã có (không tạo trùng, không đổi nội dung/version). Hai dòng cùng tiêu đề trong một file là lỗi.
 - **Chạy hàng loạt:** `POST /api/projects/{id}/test-cases/batch-results` (tối đa 50 case, một Run, lỗi riêng từng case, 422 khi không ghi được case nào); trang Test case có bộ lọc "Sẵn sàng chạy/Thiếu kết quả", nhãn "Chờ chạy", ô chọn và bảng chạy; form tạo case có nút "Lưu và chạy". Chạy tay không còn bắt buộc bước lỗi.
 - **Kiểm tra:** backend 1014 test, ruff sạch (mypy còn 1 lỗi cũ ở `routers/screens.py`, không thuộc nhánh này); frontend 423 test qua (dùng `npx vitest run --testTimeout=60000` để tránh lỗi hết giờ giả). Đã review cả nhánh bằng agent riêng và sửa 6 lỗi quan trọng.
 - **Chưa làm / ghi nhận:** "Sẵn sàng chạy" xét theo quyền chạy của dự án chứ chưa theo từng case (backend vẫn từ chối từng case); link issue chưa hiện trong bảng chạy (issue đồng bộ nền).

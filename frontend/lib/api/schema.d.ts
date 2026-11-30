@@ -1265,6 +1265,8 @@ export interface components {
             /** Failed Step */
             failed_step?: number | null;
             evidence?: components["schemas"]["AgentEvidence"];
+            /** Evidence Url */
+            evidence_url?: string | null;
             /**
              * Assignee
              * @default
@@ -1949,6 +1951,8 @@ export interface components {
             actual_result: string;
             /** Failed Step */
             failed_step?: number | null;
+            /** Evidence Url */
+            evidence_url?: string | null;
         };
         /**
          * Period

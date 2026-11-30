@@ -35,6 +35,13 @@ export type RowInput = {
   actual: string
   failedStep: string // "" = chưa chọn
   evidence: Media[]
+  evidenceUrl?: string // link ngoài app (vd. Google Drive), "" hoặc bỏ trống = không có
+}
+
+/** Link bằng chứng hợp lệ: trống, hoặc bắt đầu bằng https:// và tối đa 500 ký tự. */
+export function isEvidenceUrlValid(url: string | undefined): boolean {
+  const text = (url ?? "").trim()
+  return text === "" || (text.startsWith("https://") && text.length <= 500)
 }
 
 /** Đổi dòng đã nhập thành một phần tử của request `batch-results`. */
@@ -47,11 +54,13 @@ export function buildBatchItem(testCase: TestCase, input: RowInput): BatchItem {
     actual_result: input.status === "PASS" ? "" : input.actual.trim(),
     failed_step: isFail && input.failedStep !== "" ? Number(input.failedStep) : null,
     evidence: splitEvidence(limitEvidence(input.evidence)),
+    evidence_url: (input.evidenceUrl ?? "").trim() || null,
     assignee: "", // dev phụ trách lấy theo màn hình
   }
 }
 
 /** Fail/Blocked cần "Kết quả sau test"; Pass thì không. */
 export function isRowComplete(input: RowInput): boolean {
+  if (!isEvidenceUrlValid(input.evidenceUrl)) return false
   return input.status === "PASS" || input.actual.trim() !== ""
 }

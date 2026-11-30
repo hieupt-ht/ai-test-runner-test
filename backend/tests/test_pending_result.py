@@ -160,3 +160,19 @@ def test_service_set_pending_by_lead(env: Env) -> None:
     (saved,) = env.service.set_pending(LEAD, [(case.id, FAIL_AT_3)])
 
     assert saved.pending == FAIL_AT_3
+
+
+def test_pending_evidence_url_is_stored_and_cleared(env: Env) -> None:
+    case = make_case(env)
+    link = "https://drive.google.com/drive/folders/abc123"
+
+    env.service.set_pending(LEAD, [(case.id, PendingResult(status="PASS", evidence_url=link))])
+
+    assert env.service.get_case(case.id).pending == PendingResult(status="PASS", evidence_url=link)
+    env.service.set_pending(LEAD, [(case.id, None)])
+    assert env.service.get_case(case.id).pending is None
+
+
+def test_pending_evidence_url_must_be_https() -> None:
+    with pytest.raises(ValueError):
+        PendingResult(status="PASS", evidence_url="http://x.com/a")

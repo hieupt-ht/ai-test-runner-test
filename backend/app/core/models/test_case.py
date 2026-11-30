@@ -2,7 +2,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.core.models.media import Media, MediaList
 
@@ -113,6 +113,15 @@ class PendingResult(BaseModel):
     status: Literal["PASS", "FAIL", "BLOCKED"]
     actual_result: str = Field(default="", max_length=2000)  # "Kết quả sau test"
     failed_step: int | None = Field(default=None, ge=1)
+    # Link bằng chứng (vd. Google Drive) tester dán trong file Excel; không bắt buộc
+    evidence_url: str | None = Field(default=None, max_length=500)
+
+    @field_validator("evidence_url")
+    @classmethod
+    def _https_only(cls, url: str | None) -> str | None:
+        if url is not None and not url.startswith("https://"):
+            raise ValueError("Link bằng chứng phải bắt đầu bằng https://")
+        return url
 
 
 class TestCase(TestCaseContent):

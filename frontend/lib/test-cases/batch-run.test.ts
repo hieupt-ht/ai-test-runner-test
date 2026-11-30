@@ -4,8 +4,10 @@ import type { TestCase } from "@/lib/api/types"
 import {
   buildBatchItem,
   countReadiness,
+  isEvidenceUrlValid,
   isMissingResult,
   isReadyToRun,
+  isRowComplete,
   isRunnable,
 } from "@/lib/test-cases/batch-run"
 import { filterTestCases } from "@/lib/test-cases/filter"
@@ -86,6 +88,7 @@ describe("buildBatchItem", () => {
       actual_result: "",
       failed_step: null,
       evidence: { video: null, screenshots: [] },
+      evidence_url: null,
       assignee: "",
     })
   })
@@ -109,5 +112,33 @@ describe("buildBatchItem", () => {
   it("Fail không chọn bước lỗi thì failed_step null", () => {
     const item = buildBatchItem(testCase, { status: "FAIL", actual: "x", failedStep: "", evidence: [] })
     expect(item.failed_step).toBeNull()
+  })
+})
+
+describe("link bằng chứng", () => {
+  it("chấp nhận trống hoặc link https", () => {
+    expect(isEvidenceUrlValid("")).toBe(true)
+    expect(isEvidenceUrlValid(undefined)).toBe(true)
+    expect(isEvidenceUrlValid(" https://drive.google.com/x ")).toBe(true)
+  })
+
+  it("từ chối link không phải https hoặc quá dài", () => {
+    expect(isEvidenceUrlValid("http://x.com")).toBe(false)
+    expect(isEvidenceUrlValid("drive.google.com/x")).toBe(false)
+    expect(isEvidenceUrlValid(`https://x.com/${"a".repeat(500)}`)).toBe(false)
+  })
+
+  it("buildBatchItem gửi link đã cắt khoảng trắng, trống thì null", () => {
+    const base = { status: "PASS" as const, actual: "", failedStep: "", evidence: [] }
+    expect(buildBatchItem(makeCase({}), { ...base, evidenceUrl: " https://a.com/x " }).evidence_url).toBe(
+      "https://a.com/x",
+    )
+    expect(buildBatchItem(makeCase({}), base).evidence_url).toBeNull()
+  })
+
+  it("dòng có link sai chưa đủ điều kiện lưu", () => {
+    expect(
+      isRowComplete({ status: "PASS", actual: "", failedStep: "", evidence: [], evidenceUrl: "ftp://x" }),
+    ).toBe(false)
   })
 })

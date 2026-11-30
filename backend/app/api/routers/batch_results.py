@@ -48,6 +48,8 @@ class BatchItem(BaseModel):
     actual_result: str = Field(default="", max_length=2000)  # "Kết quả sau test"
     failed_step: int | None = Field(default=None, ge=1)
     evidence: AgentEvidence = Field(default_factory=AgentEvidence)
+    # Link bằng chứng ngoài app (vd. Google Drive), lưu như link của kết quả
+    evidence_url: str | None = Field(default=None, max_length=500, pattern=r"^https://")
     assignee: str = Field(default="", max_length=39, pattern=_ASSIGNEE_PATTERN)  # dev sửa lỗi
 
 
@@ -204,7 +206,11 @@ def _record(
                 status=ResultStatus(item.status),
                 reason="" if item.status == "PASS" else item.actual_result,
                 failed_step=failed_step,
-                evidence=Evidence(video=item.evidence.video, screenshots=item.evidence.screenshots),
+                evidence=Evidence(
+                    video=item.evidence.video,
+                    screenshots=item.evidence.screenshots,
+                    legacy_url=item.evidence_url,
+                ),
                 step_results=build_step_results(item.status, len(case.steps), failed_step),
                 actual_result=item.actual_result,
                 environment=body.environment,

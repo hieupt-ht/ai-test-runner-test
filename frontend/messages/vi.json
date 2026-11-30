@@ -685,6 +685,8 @@
     "failedStepPlaceholder": "Không rõ bước lỗi",
     "step": "Bước {n}",
     "evidenceHint": "Nên thêm ảnh hoặc video để dev dễ tìm lỗi.",
+    "evidenceUrl": "Link bằng chứng (Google Drive...), không bắt buộc",
+    "evidenceUrlInvalid": "Link phải bắt đầu bằng https://",
     "needActual": "Cần ghi Kết quả sau test",
     "save": "Lưu",
     "saved": "Đã lưu",

@@ -79,17 +79,18 @@ COLUMNS: tuple[ImportColumn, ...] = (
     ImportColumn("Regression", "regression", "case", False, ("Có", "Không")),
 )
 
-# 3 cột kết quả TUỲ CHỌN nối sau 16 cột trên (file có 16, 17, 18 hoặc 19 cột đều hợp lệ)
+# 4 cột kết quả TUỲ CHỌN nối sau 16 cột trên (file có 16 đến 20 cột đều hợp lệ)
 RESULT_COLUMNS: tuple[ImportColumn, ...] = (
     ImportColumn("Kết quả sau test", None, "case", False),
     ImportColumn("Trạng thái", None, "case", False, ("Pass", "Fail", "Blocked")),
     ImportColumn("Bước lỗi", None, "case", False),
+    ImportColumn("Link bằng chứng", None, "case", False),
 )
 _ALL_COLUMNS = (*COLUMNS, *RESULT_COLUMNS)
 
 _HEADER_OF_FIELD = {c.field: c.header for c in COLUMNS if c.field}
 _COL = {c.header: i for i, c in enumerate(_ALL_COLUMNS)}
-_ACTUAL, _STATUS, _STEP = (c.header for c in RESULT_COLUMNS)
+_ACTUAL, _STATUS, _STEP, _LINK = (c.header for c in RESULT_COLUMNS)
 
 _STATUS_WORDS = {
     "pass": "PASS",
@@ -100,6 +101,7 @@ _STATUS_WORDS = {
     "bị chặn": "BLOCKED",
 }
 MAX_ACTUAL = 2000
+MAX_LINK = 500
 
 
 class ImportIssue(BaseModel):
@@ -212,9 +214,9 @@ def _scan_sheet(wb: Any) -> list[list[str]]:
 
 
 def _check_header(header: list[str]) -> ImportIssue | None:
-    """Dòng 1 phải đúng 16 cột, rồi 0-3 cột kết quả đúng thứ tự (không phân biệt hoa thường).
+    """Dòng 1 phải đúng 16 cột, rồi 0-4 cột kết quả đúng thứ tự (không phân biệt hoa thường).
 
-    Cột kết quả thiếu thì phải thiếu từ cuối (16, 17, 18 hoặc 19 cột); sau đó không còn chữ nào.
+    Cột kết quả thiếu thì phải thiếu từ cuối (16 đến 20 cột); sau đó không còn chữ nào.
     """
     header = header + [""] * (len(_ALL_COLUMNS) - len(header))
     for cell, column in zip(header, _ALL_COLUMNS, strict=True):
@@ -409,13 +411,15 @@ def _read_pending(
     warnings: list[ImportIssue],
 ) -> PendingResult | None:
     """Đọc 3 cột kết quả của dòng đầu nhóm. Lỗi gọi `fail`, cảnh báo ghi vào `warnings`."""
-    actual, status_text, step_text = (cells[_COL[h]] for h in (_ACTUAL, _STATUS, _STEP))
+    actual, status_text, step_text, link = (
+        cells[_COL[h]] for h in (_ACTUAL, _STATUS, _STEP, _LINK)
+    )
 
     def warn(column: str, message: str) -> None:
         warnings.append(ImportIssue(row=row, column=column, message=message))
 
     if not status_text:
-        if actual or step_text:
+        if actual or step_text or link:
             warn(_STATUS, "Không có Trạng thái nên bỏ qua kết quả")
         return None
     status = _STATUS_WORDS.get(unicodedata.normalize("NFC", status_text).casefold())
@@ -427,6 +431,9 @@ def _read_pending(
         return None
     if status != "PASS" and not actual:
         fail(row, _ACTUAL, "Fail/Blocked cần ghi Kết quả sau test")
+        return None
+    if link and (not link.startswith("https://") or len(link) > MAX_LINK):
+        fail(row, _LINK, f"Link phải bắt đầu bằng https:// và tối đa {MAX_LINK} ký tự")
         return None
     failed_step: int | None = None
     if step_text and status != "FAIL":
@@ -440,6 +447,7 @@ def _read_pending(
         status=status,
         actual_result=actual,
         failed_step=failed_step,
+        evidence_url=link or None,
     )
 
 
@@ -648,8 +656,9 @@ _GUIDE_LINES = (
     f" {MAX_CASES} test case mỗi lần. Chỉ nhận file .xlsx.",
     "- Tối đa 50 bước mỗi case.",
     "",
-    "Ba cột cuối (không bắt buộc): 'Kết quả sau test', 'Trạng thái' (Pass/Fail/Blocked) và"
-    " 'Bước lỗi' (số bước, chỉ khi Fail).",
+    "Bốn cột cuối (không bắt buộc): 'Kết quả sau test', 'Trạng thái' (Pass/Fail/Blocked),"
+    " 'Bước lỗi' (số bước, chỉ khi Fail) và 'Link bằng chứng' (dán link Google Drive, bắt đầu"
+    " bằng https://; nhớ chia sẻ cho người cần xem).",
     "- Có Trạng thái thì kết quả được giữ làm 'kết quả chờ'; nhập file KHÔNG chạy case."
     " Fail/Blocked bắt buộc ghi 'Kết quả sau test'.",
     "- Nhập lại file có case đã có (cùng màn hình, cùng tiêu đề): chỉ cập nhật kết quả chờ,"

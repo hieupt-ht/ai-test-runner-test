@@ -3989,6 +3989,19 @@
           "evidence": {
             "$ref": "#/components/schemas/AgentEvidence"
           },
+          "evidence_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500,
+                "pattern": "^https://"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Url"
+          },
           "assignee": {
             "type": "string",
             "maxLength": 39,
@@ -5510,6 +5523,18 @@
               }
             ],
             "title": "Failed Step"
+          },
+          "evidence_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Url"
           }
         },
         "type": "object",

@@ -328,3 +328,26 @@ def test_non_member_gets_404(
     stranger = client_for(app, users, "la@x.com", Role.TESTER)
 
     assert stranger.post(batch_url(project), json=batch([item(case)])).status_code == 404
+
+
+def test_evidence_url_is_saved_as_result_link(
+    an: TestClient, project: Project, gateway: FakeSheetsGateway
+) -> None:
+    case = new_case(an, project)
+    link = "https://drive.google.com/drive/folders/abc123"
+
+    response = an.post(batch_url(project), json=batch([item(case, evidence_url=link)]))
+
+    assert response.status_code == 201
+    (result,) = rows(gateway, project, "Results")
+    assert json.loads(result["evidence_json"])["legacy_url"] == link
+
+
+def test_evidence_url_must_be_https(an: TestClient, project: Project) -> None:
+    case = new_case(an, project)
+
+    response = an.post(
+        batch_url(project), json=batch([item(case, evidence_url="http://drive.google.com/x")])
+    )
+
+    assert response.status_code == 422

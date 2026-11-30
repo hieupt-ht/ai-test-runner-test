@@ -85,6 +85,7 @@ TEST_CASE_COLUMNS = [
     "pending_status",  # PASS/FAIL/BLOCKED hoặc trống: kết quả nhập từ Excel, chưa chạy
     "pending_actual",
     "pending_failed_step",
+    "pending_evidence_url",
 ]
 RUN_COLUMNS = [
     "id",

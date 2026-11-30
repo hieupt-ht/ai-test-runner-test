@@ -119,7 +119,7 @@ Case nhập vào có đặc điểm: test tay (Manual), trạng thái **Nháp**,
 
 ## 10. Kết quả test trong file Excel (không bắt buộc)
 
-File có thể có thêm 3 cột cuối: **Kết quả sau test**, **Trạng thái** (Pass / Fail / Blocked, nhận cả Đạt / Không đạt / Bị chặn) và **Bước lỗi** (số bước, chỉ khi Fail). File 16, 17, 18 hoặc 19 cột đều nhập được; file mẫu tải về có đủ 19 cột.
+File có thể có thêm 4 cột cuối: **Kết quả sau test**, **Trạng thái** (Pass / Fail / Blocked, nhận cả Đạt / Không đạt / Bị chặn) **Bước lỗi** (số bước, chỉ khi Fail) và **Link bằng chứng** (không bắt buộc: dán link Google Drive bắt đầu bằng `https://`, nhớ chia sẻ cho người cần xem; mỗi case một link, nhiều file thì dán link thư mục). File 16 đến 20 cột đều nhập được; file mẫu tải về có đủ 20 cột.
 
 - Nhập file **không chạy case**. Kết quả trong file được giữ làm "kết quả chờ"; case hiện nhãn **Chờ chạy: Fail** (hoặc Pass/Blocked) ở danh sách.
 - Fail và Blocked bắt buộc ghi **Kết quả sau test**. Ô Trạng thái trống thì chỉ tạo case, kết quả ghi thừa bị bỏ qua (có cảnh báo).

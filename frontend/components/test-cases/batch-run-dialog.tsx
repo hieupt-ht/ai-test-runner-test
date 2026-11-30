@@ -19,7 +19,12 @@ import { Textarea } from "@/components/ui/textarea"
 import { ApiError } from "@/lib/api/client"
 import type { BatchError, Media, TestCase } from "@/lib/api/types"
 import type { Storage } from "@/lib/media/upload"
-import { buildBatchItem, isRowComplete, type RowInput } from "@/lib/test-cases/batch-run"
+import {
+  buildBatchItem,
+  isEvidenceUrlValid,
+  isRowComplete,
+  type RowInput,
+} from "@/lib/test-cases/batch-run"
 import { limitEvidence } from "@/lib/test-cases/manual-run"
 import { useBatchResults } from "@/lib/use-batch-results"
 
@@ -54,6 +59,7 @@ type Row = {
   actual: string
   failedStep: string
   evidence: Media[]
+  evidenceUrl: string
   dirty: boolean // người dùng đã tự chọn/sửa (khác với dòng chỉ điền sẵn từ kết quả chờ)
   saved: boolean
   error: string
@@ -67,6 +73,7 @@ function initialRow(testCase: TestCase): Row {
     actual: pending?.actual_result ?? "",
     failedStep: pending?.failed_step ? String(pending.failed_step) : "",
     evidence: [],
+    evidenceUrl: pending?.evidence_url ?? "",
     dirty: false,
     saved: false,
     error: "",
@@ -76,7 +83,10 @@ function initialRow(testCase: TestCase): Row {
 
 function inputOf(row: Row): RowInput | null {
   if (row.status === null) return null
-  return { status: row.status, actual: row.actual, failedStep: row.failedStep, evidence: row.evidence }
+  return { status: row.status, actual: row.actual, failedStep: row.failedStep,
+    evidence: row.evidence,
+    evidenceUrl: row.evidenceUrl,
+  }
 }
 
 type Props = {
@@ -170,8 +180,9 @@ export function BatchRunDialog({ projectId, storage = "cloudinary", cases, open,
     const row = rows[testCase.id]
     patch(testCase.id, { status, dirty: true, error: "" })
     // Pass chỉ cần bấm là lưu (khi đã có môi trường); Fail/Blocked chờ nhập kết quả rồi bấm Lưu
-    if (status === "PASS" && environmentOk && !busy) {
-      void send([{ testCase, input: { ...inputOf({ ...row, status })!, status } }])
+    const input = { ...inputOf({ ...row, status })!, status }
+    if (status === "PASS" && environmentOk && !busy && isRowComplete(input)) {
+      void send([{ testCase, input }])
     }
   }
 
@@ -325,6 +336,24 @@ export function BatchRunDialog({ projectId, storage = "cloudinary", cases, open,
                     </div>
                     {row.status === "FAIL" && row.evidence.length === 0 && (
                       <p className="text-xs text-amber-700 dark:text-amber-400">{t("evidenceHint")}</p>
+                    )}
+                  </div>
+                )}
+
+                {!row.saved && (
+                  <div className="flex flex-col gap-1">
+                    <Input
+                      type="url"
+                      maxLength={500}
+                      value={row.evidenceUrl}
+                      placeholder={t("evidenceUrl")}
+                      aria-label={`${t("evidenceUrl")} ${testCase.id}`}
+                      onChange={(event) =>
+                        patch(testCase.id, { evidenceUrl: event.target.value, dirty: true })
+                      }
+                    />
+                    {!isEvidenceUrlValid(row.evidenceUrl) && (
+                      <p className="text-xs text-destructive">{t("evidenceUrlInvalid")}</p>
                     )}
                   </div>
                 )}

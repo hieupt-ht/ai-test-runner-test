@@ -132,6 +132,38 @@ describe("Bảng chạy hàng loạt", () => {
     expect(screen.getByLabelText("Bước lỗi TC-000009")).toHaveValue("2")
   })
 
+  it("điền sẵn link bằng chứng từ kết quả chờ và gửi kèm khi lưu", async () => {
+    mocks.run.mockResolvedValue(savedReply("TC-000009"))
+    const withLink = makeCase("TC-000009", "Có link", {
+      pending: { status: "PASS", actual_result: "", evidence_url: "https://drive.google.com/x" },
+    })
+    renderDialog([withLink])
+    setEnvironment()
+
+    expect(screen.getByLabelText("Link bằng chứng (Google Drive...), không bắt buộc TC-000009")).toHaveValue(
+      "https://drive.google.com/x",
+    )
+    fireEvent.click(screen.getByRole("button", { name: /Lưu tất cả/ }))
+
+    await waitFor(() => expect(mocks.run).toHaveBeenCalledTimes(1))
+    expect(mocks.run.mock.calls[0][0].items[0]).toMatchObject({
+      evidence_url: "https://drive.google.com/x",
+    })
+  })
+
+  it("link không phải https thì báo lỗi và chưa lưu được", () => {
+    renderDialog()
+    setEnvironment()
+    fireEvent.change(
+      screen.getByLabelText("Link bằng chứng (Google Drive...), không bắt buộc TC-000001"),
+      { target: { value: "http://x.com" } },
+    )
+    choose("TC-000001", "Pass")
+
+    expect(screen.getByText("Link phải bắt đầu bằng https://")).toBeInTheDocument()
+    expect(mocks.run).not.toHaveBeenCalled()
+  })
+
   it("nhớ môi trường của lần nhập gần nhất", () => {
     localStorage.setItem("manual-run-environment", "Chrome 130")
     renderDialog()
